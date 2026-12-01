@@ -1,0 +1,36 @@
+name: compatnet
+services:
+  proxy:
+    image: alpine:3.22
+    command: ["sleep", "3600"]
+    networks: [front]
+  api:
+    image: alpine:3.22
+    command: ["sleep", "3600"]
+    environment:
+      VERSION: "1"
+    networks:
+      front:
+        aliases: [backend]
+      back: {}
+  db:
+    image: alpine:3.22
+    command: ["sleep", "3600"]
+    networks: [back]
+  migrate:
+    image: alpine:3.22
+    command: ["sh", "-c", "echo migrated"]
+    networks: [back]
+    depends_on:
+      db:
+        condition: service_started
+  worker:
+    image: alpine:3.22
+    command: ["sleep", "3600"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+networks:
+  front: {}
+  back:
+    internal: true

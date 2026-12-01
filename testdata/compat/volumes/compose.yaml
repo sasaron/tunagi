@@ -1,0 +1,34 @@
+name: volumes
+services:
+  writer:
+    image: alpine:3.22
+    command: ["sh", "-c", "echo written > /shared/note; sleep 3600"]
+    volumes:
+      - shared:/shared
+  reader:
+    image: alpine:3.22
+    command: ["sleep", "3600"]
+    volumes:
+      - shared:/shared
+    configs:
+      - app_conf
+      - source: inline
+        target: /etc/inline.conf
+    secrets:
+      - token
+  worker:
+    image: alpine:3.22
+    command: ["sh", "-c", "hostname > /cache/owner; sleep 3600"]
+    scale: 2
+    volumes:
+      - /cache
+volumes:
+  shared: {}
+configs:
+  app_conf:
+    file: ./app.conf
+  inline:
+    content: inline-content
+secrets:
+  token:
+    environment: TUNAGI_TEST_TOKEN

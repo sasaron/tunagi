@@ -1,0 +1,20 @@
+name: lifecycle
+services:
+  web:
+    image: python:3-alpine
+    command: ["python3", "-m", "http.server", "80", "-d", "/srv"]
+    ports: ["18081:80"]
+    volumes:
+      - ./html:/srv:ro
+  store:
+    image: alpine:3.22
+    command: ["sh", "-c", "date >> /data/boots; sleep 3600"]
+    volumes:
+      - data:/data
+  app:
+    build: ./app
+  Mixed_Name:
+    image: alpine:3.22
+    command: ["sleep", "3600"]
+volumes:
+  data: {}
