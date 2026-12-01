@@ -140,4 +140,4 @@ The design and its reasons are in [docs/design.md](docs/design.md).
 
 ## License
 
-Apache License 2.0
+MIT

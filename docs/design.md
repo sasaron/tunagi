@@ -43,9 +43,9 @@ Out of scope:
 
 - The supported floor is macOS 26 and container 1.6.0 (aliases arrived in 1.6.0). Only macOS 27.2 with container 1.7.1 has been tested; the JSON output of `container` was not checked on 1.6.0
 - At startup, `container system version` is checked and older versions are rejected
-- Reading `container` JSON output is confined to internal/runtime
+- Reading `container` JSON output is confined to internal/container
 - The user's `~/.config/container/config.toml` (`[dns] domain` and so on) is never touched. Changing it needs `container system stop/start`, which stops the user's other containers
-- compose-go and apple/container are both Apache-2.0. apple/container is only invoked as a CLI, never linked
+- tunagi is MIT. The linked dependencies are Apache-2.0, MIT and BSD-3-Clause. apple/container is only invoked as a CLI, never linked
 
 ## 4. Overview
 
