@@ -1,0 +1,254 @@
+# Design
+
+Primary sources:
+
+- apple/container 1.7.1 docs (command-reference.md, networking.md, volumes.md, host-integration.md, runtime-configuration.md, container-system-config.md, architecture/dns.md), the README, and the 1.6.0 and 1.7.1 release notes
+- apple/container issues and pull requests: #1809, #856, #2529, #729, #1428, #2535, #141, #2148, #2402, #2090 (closed without merge), #673
+- socktainer v1.6.1 README and ContainerCreateRoute.swift (for comparison)
+- compose-go v2.17.0, and docker compose v5.7.0 internal/projectloader/loader.go and cmd/compose/config.go
+- ICANN Board resolution 2024.07.29.06 (.INTERNAL reserved for private use)
+
+## 1. Background
+
+Apple container has no equivalent of Docker Compose. Existing tools include Container-Compose, apple-compose, dctl and socktainer. socktainer puts a Docker API in front of Apple container and remaps `network_mode: host` and `none` to the default network with a warning. How far the other three reproduce compose networking (isolation, `internal`, per-network aliases, resolving services by name) was not checked.
+
+Constraints of Apple container:
+
+- Every container runs in its own VM. `host`, `none` and sharing another container's network stack are impossible (#673)
+- Container names and aliases are unique across all containers, stopped ones included. Aliases are fixed at creation, at most 32 per network
+- Container IDs and network names are at most 63 characters. Network names can't contain uppercase letters
+- The built-in DNS answers only A and AAAA queries, and answers names across networks
+- Networks can't be attached to or detached from a running container
+- The exit code of a stopped container is not kept (#2402)
+- One volume can't be mounted into two containers at the same time
+
+## 2. Goals and scope
+
+A general-purpose open-source tool. Users' compose files are arbitrary and may rely on network isolation and `internal`.
+
+In scope:
+
+- Read compose files with compose-go and run them as they are by calling the `container` CLI
+- Reproduce compose networking with Apple container features (the main difference from other tools)
+- A mode for running several git worktrees side by side (opt-in)
+
+Out of scope:
+
+- `network_mode: host`, `none`, `service:` and `container:` (rejected with the reason)
+- A Docker Engine API (socktainer covers that)
+- External volume drivers (nfs, cifs), until #1428 lands
+- Restarting containers automatically from a restart policy
+
+## 3. Assumptions and constraints
+
+- The supported floor is macOS 26 and container 1.6.0 (aliases arrived in 1.6.0). Only macOS 27.2 with container 1.7.1 has been tested; the JSON output of `container` was not checked on 1.6.0
+- At startup, `container system version` is checked and older versions are rejected
+- Reading `container` JSON output is confined to internal/runtime
+- The user's `~/.config/container/config.toml` (`[dns] domain` and so on) is never touched. Changing it needs `container system stop/start`, which stops the user's other containers
+- compose-go and apple/container are both Apache-2.0. apple/container is only invoked as a CLI, never linked
+
+## 4. Overview
+
+- Loading: compose-go, configured in the same order as docker compose v5.7.0. Docker compose labels (com.docker.compose.project, .service, .container-number, .config-hash, .project.working_dir) and container names `<project>-<service>-<n>`
+- Networks: each compose network becomes a `container network create`
+- Name resolution: Apple container aliases plus per-network search domains
+- Changes to the user's Mac: gathered in `system setup` and `system teardown`
+- Browser entry point (optional): runs only after `proxy install`, as a launchd user agent
+
+### Packages
+
+The layout follows docker compose: commands under `cmd/compose`, the implementation under `internal/compose`, and small single-purpose packages under `internal`.
+
+| Package | Purpose |
+| --- | --- |
+| `cmd/tunagi` | `main` |
+| `cmd/compose` | One file per subcommand. A command only wires flags and calls a `runXxx` function |
+| `internal/api` | Options for each operation, labels, errors |
+| `internal/loader` | Loading compose files, helper files and settings for a request from the command line, and checking for attributes that can't be reproduced |
+| `internal/compose` | One file per operation, the desired state, observed state, reconcile, plan and executor |
+| `internal/dns` | Name resolution: DNS labels and domains, the names each container answers to, duplicate checks, `*.localhost` names, and registering the parent domain |
+| `internal/volume` | Where each volume lives, the volumes to create, mount arguments, and shared directory owners |
+| `internal/container` | Calling the `container` CLI and reading its JSON output |
+| `internal/naming` | Container and network names |
+| `internal/hash` | Hashes that decide when to recreate |
+| `internal/locker` | The build lock |
+| `internal/paths` | Data and config paths |
+| `internal/settings` | `config.toml` and `tunagi.toml` |
+| `internal/worktree` | Git worktree detection and naming |
+| `internal/units` | Size formatting |
+| `internal/proxy` | The `*.localhost` proxy |
+
+### How `up` runs
+
+1. Desired state (`desired.go`, `convert.go`): what should exist, built from the compose model, including the `container run` arguments of every container
+2. Observed state (`observed_state.go`): the networks, volumes, project containers and image digests that exist now
+3. Reconcile (`reconcile.go`): compares the two and produces a plan (`plan.go`), an ordered list of operations: build image, create network, write files, create volume, remove container, wait until healthy, keep, start, recreate or create a container, and run to completion
+4. Execute (`executor.go`): one function per operation type
+
+Builds are executed first; then the state is observed and reconciled again, so containers are compared with the images the build produced. `up --dry-run` stops after step 3 and prints the plan, so it lists only what would change.
+
+## 5. Detailed design
+
+### Networks
+
+| compose | Apple container |
+| --- | --- |
+| each network definition | `container network create <name>`. The name is compose's `<project>_<net>` in lowercase, shortened with a hash past 63 characters. `ipam.config.subnet` goes to `--subnet` |
+| `internal: true` | `--internal` |
+| `external: true` | joined, not created. If another tunagi project owns it, aliases use that project's namespace |
+| a service's `networks:` | one `--network <name>,alias=...` per network |
+| `ipv4_address`, `ipam` other than subnet | error |
+| `network_mode: bridge` or `default` | no `--network`, so the container joins Apple container's `default` network. As with docker's bridge, it is not on the project's networks |
+| `network_mode: host`, `none`, `service:`, `container:` | error with the reason. `internal` networks are suggested for keeping a service offline |
+
+- `down` removes the project's networks
+- A hash of `internal` and the subnets is stored as a label when a network is created. If an existing network of the same name differs from the compose file, `up` fails and asks for `down`
+
+### Name resolution
+
+- The parent domain defaults to `tunagi.internal` and can be changed. `container system dns list` is checked for conflicts
+- A service is reachable as `<service>.<net>.<project>.<parent>`. Compose `aliases`, `hostname:` and `container_name:` are mapped to the same form (1.7.1 has no `--hostname`, so the hostname inside the container does not change)
+- Each label is lowercased and keeps `_` (names with `_` resolve under both musl and glibc). Characters other than letters, digits, `-` and `_` become `-`. A label that would be empty or longer than 63 characters gets a short hash
+- If two names on one network are equal after lowercasing (service names, `hostname`, `aliases`, `container_name`, replica names), `up` fails before creating anything
+- More than 32 names on one network is an error
+- Search domains: one `--dns-search <net>.<project>.<parent>` per network the container joins
+- `--network` lists non-internal networks first, then by compose `priority`. The first network decides the nameserver and the default route
+- `[dns] domain` is not used. Aliases contain dots, so it is not needed
+- The one-time sudo (`container system dns create <parent>`) is needed for resolution between containers too, not just from the host. The containers' nameserver is the gateway; lookups failed with NXDOMAIN before the domain was registered and succeeded after. That queries flow from the gateway through the macOS resolver is inferred from this difference
+- With `scale`, the first replica gets the service name and every replica gets `<service>-<n>`. The service name points to the first replica only
+
+### Starting and recreating
+
+- Whether a container is recreated depends on a hash of its `container run` arguments and labels (except the labels recording which files were given), the content of its configs and secrets, and its image digest. A changed image digest (a rebuild, or a tag whose content changed after a pull) recreates the container
+- Recreating builds first, then deletes the old container and creates the new one (aliases are unique, so delete must come first)
+- `service_completed_successfully` targets run again in the foreground on every `up`
+- Containers started by `run` get no service aliases. `run` waits for its dependencies' conditions (completion, healthy) first
+- Profiles, `run [--rm] [--service-ports]`
+- Interrupting a foreground `up` stops the project's containers
+
+### depends_on and healthcheck
+
+- `service_started` waits only for the start
+- `service_healthy` runs the compose `healthcheck` with `container exec`. On every `up`, the first probe runs right away and later probes every `interval` (`start_interval` during `start_period`). `start_period` counts from when waiting begins. `retries: 0` means the default of 3
+- `service_completed_successfully` targets run in the foreground without `-d`; the CLI's child process exit code decides success
+- `restart` is only warned about
+
+### Volumes
+
+- Where a volume lives depends on whether more than one container mounts it, counted over every service in the compose file (including services left out by profiles or by naming services on the command line)
+  1. Volumes mounted by two or more containers live in a host directory, `<data dir>/volumes/<name>`, shared over virtiofs
+  2. Volumes used by a single container are ext4 volumes from `container volume create`
+  3. File locks don't work across VMs in the shared directory, so postgres, mysql, mariadb and mongo images on a shared volume get a warning
+- Projects using a shared directory are listed in `<name>.projects`. `down -v` removes its own project and deletes the directory only when no project is left. Volumes with a fixed `name:` share one directory across worktrees and projects
+- Anonymous volumes are never used. tunagi creates named, labeled volumes `<project>_<service>-<n>_<hash>`, one per replica
+- driver_opts: `size` and `journal` go to `--opt`. `type: none, o: bind, device:` becomes a bind mount. nfs, cifs and drivers other than local are errors
+- `container cp` is not used to move content into volumes (#2535)
+
+### configs and secrets
+
+- Whether they come from a file, `content` or `environment`, they are mounted read-only: configs at `/<name>`, secrets at `/run/secrets/<name>`
+- Content from `content` and `environment` is written to `<data dir>/projects/<project>/` and removed by `down`
+
+### Changes to the user's Mac
+
+- sudo is needed once, at installation. Every repository, project, worktree and network lives under one parent domain, so no further sudo is needed
+- `tunagi system setup`: prints the sudo command, then runs `container system dns create <parent>`. `up` without setup stops before name resolution is needed and points to this command
+- `tunagi system teardown`: removes the proxy's launchd agent and runs `container system dns delete <parent>`
+- `tunagi doctor`: shows the `container` version and whether the DNS domain is registered
+- Distributed through Homebrew
+
+### Browser entry point (optional)
+
+- Why: development servers often accept only `localhost` and `*.localhost` as the Host (for example vite's default `server.allowedHosts`), and Secure cookies aren't sent over http to names under the parent domain
+- `tunagi proxy`: Go's `httputil.ReverseProxy`, listening on 8080 by default. Regular users can't listen on port 80
+- Listens on both 127.0.0.1 and ::1 (macOS resolves `*.localhost` to `::1`)
+- Rejects Hosts not of the form `<service>.<project>.localhost`. The Host is passed through unchanged
+- It forwards to a port on 127.0.0.1. The first replica of a service with an HTTP port (`x-tunagi.http_port`, then the first `ports`, then the first `expose`) uses the port published by compose if there is one; otherwise a free port is chosen at creation time and published on `127.0.0.1`, and the target is stored as a label. A tunagi process started by launchd could not reach container IPs, so loopback is used
+- The launchd plist records the `tunagi` found on `PATH` (the versioned Homebrew Cellar path disappears with `brew upgrade`)
+- The container list is cached for 2 seconds; a miss refreshes it if the cache is older than 1 second
+
+### Worktree mode
+
+- Only with `--worktree`, or `[worktree] enabled = true` in the repository's `tunagi.toml`. Otherwise tunagi behaves like docker compose
+- If the compose file is in a linked git worktree (`--git-dir` differs from `--git-common-dir`), it is a secondary worktree
+- A secondary worktree is named after its branch (git never checks out one branch in two worktrees). With a detached HEAD, the directory name plus a short hash
+- The project name becomes `<name>-<worktree>`, passed to interpolation as `COMPOSE_PROJECT_NAME`
+- Secondary worktrees don't publish `ports:`. `up` lists the unpublished ports and other ways to reach them. Loopback publishing for the browser entry point stays
+- The build lock only limits the load of concurrent builds. Images built with an explicit `image:` tag are shared across worktrees; the last build wins, and the other worktree's next `up` recreates with that image
+- `ls`, and `prune` for projects whose working directory is gone (containers and networks; with `-v`, the project's labeled volumes and shared directories no project uses any more)
+- Per-service memory comes from `deploy.resources` in the override file; the default comes from `tunagi.toml` (Apple container's default is 1g and 4 CPUs per container)
+
+### Helper files
+
+| File | Contents | How it is read |
+| --- | --- | --- |
+| `compose.tunagi.yaml` | Changes that adapt the compose model to Apple container: environment overrides, `deploy.resources`, adding or removing `ports`, `x-tunagi.http_port` | Appended after the `compose.yaml` and `compose.override.yaml` that compose-go's `WithDefaultConfigPath` finds, and merged with compose's rules. Not added when `-f` is given (use `--tunagi-file`) |
+| `tunagi.toml` | Tool behavior decided per repository: worktree mode, default memory | At the repository root |
+
+Both live in the repository and are committed and shared with the team. Worktrees carry the same files, so they behave the same.
+
+- `compose.tunagi.yaml` sits next to the compose file, even when that is not the repository root
+- `tunagi.toml` sits at the root found by `git rev-parse --show-toplevel` from the compose file's directory. Outside git, the compose file's directory is the root
+
+Machine settings (the parent domain, the proxy port) live only in the user's `~/.config/tunagi/config.toml` and can't be set from the repository, so sudo stays a one-time step.
+
+The CLI passes interpolation variables, so the helper file can express values that change per worktree without touching the main compose file:
+
+- `COMPOSE_PROJECT_NAME`: the adjusted name in worktree mode
+- `TUNAGI_DOMAIN`: `<project>.<parent>`
+- `TUNAGI_PUBLIC_HOST`: `<project>.localhost:<proxy port>`
+
+For example, a compose file that embeds browser URLs as `localhost:<port>` can be adapted in the helper file:
+
+```yaml
+services:
+  api:
+    environment:
+      S3_PUBLIC_URL: http://localstack.${TUNAGI_PUBLIC_HOST}
+```
+
+docker compose does not read `compose.tunagi.yaml`, so the helper file doesn't change docker compose's behavior.
+
+### Differences from docker compose
+
+The README carries this list.
+
+## 6. Alternatives considered
+
+| Alternative | Why not |
+| --- | --- |
+| Put every container on the default network and skip networks | Silently changes the meaning of isolation and `internal` in users' compose files |
+| A CoreDNS container per network (Podman style) | Apple container aliases are enough for naming. If the DNS container stops or changes address, all resolution stops |
+| Build on socktainer (Docker API) | It remaps host and none to default with a warning (ContainerCreateRoute.swift), and puts a Docker API in between |
+| Approximate none with an init image and nftables, and host with Lima-style forwarding | The init image must be rebuilt for every Apple container release. A leaky approximation silently lets offline setups reach the network |
+| Write names to the host's /etc/hosts | Needs sudo every time an address changes |
+| Use `.internal` itself or `.test` as the parent domain | Conflicts with corporate `.internal` names and with `test` registered as in Apple's docs |
+| Replace `_` with `-` in DNS names | Service names with `_` wouldn't resolve as written, and names differing only by `_` and `-` would collide |
+| Forward to container IPs | A process started by launchd can't reach them |
+| Derive the loopback port from a hash of the container name | Collides within 10,000 ports, and the collision is permanent because it follows from the name |
+| Name worktrees after their directory | Same-named directories elsewhere and non-ASCII names collide |
+| Copy image content into volumes (via container export) | Heavy for large images. Add it if it turns out to be needed |
+| Ask users to put Apple container settings in the main compose file (`x-` extensions, variable defaults) | Makes users change a file shared with docker compose. The helper file avoids that |
+| One file for tool settings and compose overrides | Couldn't use compose's merge rules, and `config` couldn't show the difference |
+
+## 7. Risks and open questions
+
+Risks:
+
+- A new container release may change name resolution or the JSON output
+- While a container is being recreated, its service name is briefly unavailable
+- GitHub-hosted macOS runners don't support nested virtualization (according to GitHub's docs; not tried), so the compatibility tests run on a local Mac or a self-hosted runner
+- If #1809 or #2529 lands, other approaches become possible
+
+Open questions:
+
+- Behavior when Safari doesn't accept `*.localhost` with Secure cookies (not tested in browsers)
+- Name resolution under VPNs and on managed Macs whose gateway doesn't answer DNS (not tested)
+- Whether non-root containers (postgres runs as uid 999) can write to shared directories (not tested)
+
+## 8. Verification
+
+- `go test ./...`: loading, checks, naming, golden files of the generated `container` commands, and the engine's recreate decisions
+- `TUNAGI_PARITY=1`: compares `config` for the fixtures with the local docker compose v5.7.0
+- `TUNAGI_COMPAT=1`: on Apple container, checks network isolation and name resolution, ports, bind mounts, builds, volume persistence, healthchecks, shared volumes, configs and secrets
+- Public CI (GitHub-hosted Linux and macOS runners) runs `go vet` and `go test ./...`. The compatibility tests run on a local Mac
