@@ -1,0 +1,9 @@
+services:
+  api:
+    environment:
+      PUBLIC_URL: http://api.${TUNAGI_PUBLIC_HOST}
+      DB_HOST: db.default.${TUNAGI_DOMAIN}
+    deploy:
+      resources:
+        limits:
+          memory: 2g

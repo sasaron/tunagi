@@ -1,0 +1,25 @@
+name: deps
+services:
+  db:
+    image: postgres:18
+    volumes:
+      - /var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready"]
+  migrate:
+    image: deps-app
+    command: ["migrate", "up"]
+    depends_on:
+      db:
+        condition: service_healthy
+  app:
+    build:
+      context: ./app
+      dockerfile: Dockerfile.dev
+      args:
+        GO_VERSION: "1.27"
+      target: dev
+    scale: 2
+    depends_on:
+      migrate:
+        condition: service_completed_successfully

@@ -1,0 +1,33 @@
+name: net
+services:
+  proxy:
+    image: nginx:1.29
+    networks: [front]
+    ports: ["8080:80"]
+  api:
+    image: example/api
+    hostname: api-host
+    scale: 2
+    networks:
+      front:
+        aliases: [backend, api.example.com]
+      back:
+        priority: 10
+    dns_search: [corp.example]
+  db:
+    image: postgres:18
+    networks: [back]
+  worker:
+    image: example/worker
+    networks: [jobs, shared]
+networks:
+  front: {}
+  back:
+    internal: true
+    ipam:
+      config:
+        - subnet: 10.89.0.0/24
+  jobs: {}
+  shared:
+    external: true
+    name: shared_net

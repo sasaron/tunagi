@@ -1,0 +1,40 @@
+name: basic
+services:
+  web:
+    image: nginx:1.29
+    labels:
+      tier: front
+    environment:
+      GREETING: hello world
+      EMPTY: ""
+    ports:
+      - "8080:80"
+      - "127.0.0.1:5353:53/udp"
+    volumes:
+      - ./html:/usr/share/nginx/html:ro
+      - data:/data
+      - type: tmpfs
+        target: /cache
+        tmpfs:
+          size: 64m
+    tmpfs:
+      - /run
+    working_dir: /app
+    user: "1000:1000"
+    entrypoint: ["/bin/sh", "-c"]
+    command: ["exec nginx -g 'daemon off;'"]
+    init: true
+    cap_add: [NET_ADMIN]
+    ulimits:
+      nofile:
+        soft: 1024
+        hard: 2048
+    deploy:
+      resources:
+        limits:
+          cpus: "1.5"
+          memory: 512m
+volumes:
+  data:
+    driver_opts:
+      size: 10g

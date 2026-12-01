@@ -1,0 +1,11 @@
+services:
+  api:
+    image: example/api:${TAG}
+    env_file: [api.env]
+  debug:
+    image: busybox
+    profiles: [debug]
+volumes:
+  unused: {}
+networks:
+  unused: {}
