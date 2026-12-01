@@ -1,5 +1,10 @@
 # tunagi
 
+[![release](https://img.shields.io/github/v/release/sasaron/tunagi)](https://github.com/sasaron/tunagi/releases)
+[![go.dev docs](https://img.shields.io/badge/go.dev-docs-007d9c?logo=go&logoColor=white)](https://pkg.go.dev/github.com/sasaron/tunagi)
+[![ci](https://img.shields.io/github/actions/workflow/status/sasaron/tunagi/ci.yml?branch=main&label=ci&logo=github)](https://github.com/sasaron/tunagi/actions/workflows/ci.yml)
+[![openssf scorecard](https://api.scorecard.dev/projects/github.com/sasaron/tunagi/badge)](https://scorecard.dev/viewer/?uri=github.com/sasaron/tunagi)
+
 Run `docker-compose.yml` files on [Apple container](https://github.com/apple/container), with compose networking intact.
 
 tunagi reads compose files with [compose-go](https://github.com/compose-spec/compose-go) (the loader docker compose uses) and runs them by calling the `container` CLI. Each compose network becomes an Apple container network, services find each other by name, `internal` networks stay offline, and two projects with a `db` service never see each other's `db`.
