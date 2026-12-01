@@ -155,7 +155,7 @@ Builds are executed first; then the state is observed and reconciled again, so c
 - `tunagi system setup`: prints the sudo command, then runs `container system dns create <parent>`. `up` without setup stops before name resolution is needed and points to this command
 - `tunagi system teardown`: removes the proxy's launchd agent and runs `container system dns delete <parent>`
 - `tunagi doctor`: shows the `container` version and whether the DNS domain is registered
-- Distributed through Homebrew
+- Distributed with `go install`
 
 ### Browser entry point (optional)
 
@@ -164,7 +164,7 @@ Builds are executed first; then the state is observed and reconciled again, so c
 - Listens on both 127.0.0.1 and ::1 (macOS resolves `*.localhost` to `::1`)
 - Rejects Hosts not of the form `<service>.<project>.localhost`. The Host is passed through unchanged
 - It forwards to a port on 127.0.0.1. The first replica of a service with an HTTP port (`x-tunagi.http_port`, then the first `ports`, then the first `expose`) uses the port published by compose if there is one; otherwise a free port is chosen at creation time and published on `127.0.0.1`, and the target is stored as a label. A tunagi process started by launchd could not reach container IPs, so loopback is used
-- The launchd plist records the `tunagi` found on `PATH` (the versioned Homebrew Cellar path disappears with `brew upgrade`)
+- The launchd plist records the `tunagi` found on `PATH`
 - The container list is cached for 2 seconds; a miss refreshes it if the cache is older than 1 second
 
 ### Worktree mode
