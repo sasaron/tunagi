@@ -7,9 +7,9 @@ import (
 
 	"github.com/compose-spec/compose-go/v2/types"
 
-	"github.com/sasaron/tunagi/internal/api"
 	"github.com/sasaron/tunagi/internal/naming"
 	"github.com/sasaron/tunagi/internal/paths"
+	"github.com/sasaron/tunagi/pkg/api"
 )
 
 type Spec struct {

@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sasaron/tunagi/internal/api"
 	"github.com/sasaron/tunagi/internal/container"
+	"github.com/sasaron/tunagi/pkg/api"
 )
 
 type Service struct {

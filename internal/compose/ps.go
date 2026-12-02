@@ -7,8 +7,8 @@ import (
 	"strings"
 	"text/tabwriter"
 
-	"github.com/sasaron/tunagi/internal/api"
 	"github.com/sasaron/tunagi/internal/container"
+	"github.com/sasaron/tunagi/pkg/api"
 )
 
 func (e Service) Ps(ctx context.Context, projectName string, all bool) error {

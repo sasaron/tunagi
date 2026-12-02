@@ -31,6 +31,7 @@ In scope:
 - Read compose files with compose-go and run them as they are by calling the `container` CLI
 - Reproduce compose networking with Apple container features (the main difference from other tools)
 - A mode for running several git worktrees side by side (opt-in)
+- A Go API so other programs can load and run projects the way the CLI does (`pkg/api` and `pkg/compose`)
 
 Out of scope:
 
@@ -57,13 +58,14 @@ Out of scope:
 
 ### Packages
 
-The layout follows docker compose: commands under `cmd/compose`, the implementation under `internal/compose`, and small single-purpose packages under `internal`.
+The layout follows docker compose: commands under `cmd/compose`, the public types under `pkg/api`, the public constructor under `pkg/compose`, and the implementation and small single-purpose packages under `internal`. The supported API for other modules is `pkg/`. `cmd/compose` exports `New` and `Main` and can be imported, but it is not part of the API.
 
 | Package | Purpose |
 | --- | --- |
 | `cmd/tunagi` | `main` |
-| `cmd/compose` | One file per subcommand. A command only wires flags and calls a `runXxx` function |
-| `internal/api` | Options for each operation, labels, errors |
+| `cmd/compose` | One file per subcommand. A command only wires flags and calls a `runXxx` function. Project operations go through `api.Service` |
+| `pkg/api` | The `Service` interface, options for each operation, the settings an operation needs, the results of `Up` and `PlanUp`, labels, errors |
+| `pkg/compose` | `NewComposeService`, which implements `api.Service` on top of `internal/compose` and `internal/loader` |
 | `internal/loader` | Loading compose files, helper files and settings for a request from the command line, and checking for attributes that can't be reproduced |
 | `internal/compose` | One file per operation, the desired state, observed state, reconcile, plan and executor |
 | `internal/dns` | Name resolution: DNS labels and domains, the names each container answers to, duplicate checks, `*.localhost` names, and registering the parent domain |
@@ -73,7 +75,7 @@ The layout follows docker compose: commands under `cmd/compose`, the implementat
 | `internal/hash` | Hashes that decide when to recreate |
 | `internal/locker` | The build lock |
 | `internal/paths` | Data and config paths |
-| `internal/settings` | `config.toml` and `tunagi.toml` |
+| `internal/settings` | `config.toml` and `tunagi.toml`. Embeds `api.Settings` and adds the proxy port and the worktree flag, which only the CLI and the loader use |
 | `internal/worktree` | Git worktree detection and naming |
 | `internal/units` | Size formatting |
 | `internal/proxy` | The `*.localhost` proxy |
@@ -209,6 +211,19 @@ services:
 
 docker compose does not read `compose.tunagi.yaml`, so the helper file doesn't change docker compose's behavior.
 
+### Public Go API
+
+`pkg/api` and `pkg/compose` are the supported API for other modules. They take the shape of docker compose v5.7.0 (checked 2026-12-02): `pkg/api` declares the interface (`api.Compose` there, built from smaller interfaces such as `Lifecycle` and `Runner`) and `pkg/compose` has `NewComposeService`, which returns it. tunagi's interface is one `api.Service` with a method per subcommand, and `NewComposeService` takes the output writers and returns no error, because there is no Docker client to set up.
+
+- No exported signature under `pkg/` names a type from `internal/`. Go accepts such signatures, but callers outside the module can't name the types, so the API would be unusable. `Up` returns `[]api.Container` (name, service, oneshot) instead of the desired container with its `container run` arguments, and `PlanUp` returns `api.Plan` (type, target, reason of each operation) instead of the internal plan
+- `api.Settings` holds only what operations read: the parent domain, default memory and CPUs, the data directory, and whether to publish ports. The proxy port and the worktree flag stay in `internal/settings`, which embeds `api.Settings`, because only the loader and the CLI read them
+- `pkg/compose` is a thin adapter over `internal/compose`. Moving the implementation itself to `pkg/compose` would export the desired state, observed state, plan and executor types that its tests use, and fix them as API
+- `Service.Load` runs the same loader and checks as `tunagi up`. It adds the docker compose labels every other operation filters by, and rejects features that can't be reproduced. A project loaded with compose-go directly has neither, so the documentation tells callers to use `Load`
+- `Up`, `PlanUp`, `Down` and `Run` fail when `DataDir` or `Domain` is empty. With an empty `DataDir`, `Down` would remove `projects/<name>` relative to the current directory
+- `Run` names the container `<project>-<service>-run-<random>` when `RunOptions.Name` is empty, and `Exec` uses replica 1 when `ExecOptions.Index` is 0, so the zero value of the options works
+- The service does not check the `container` version or the DNS domain. The CLI checks them before `up` and `run`, and `tunagi doctor` reports them. Doing it in every call would run `container system version` and `container system dns list` each time
+- The module is at v0. v0.1.0 had no `pkg/` (only `cmd/compose` was importable). The API may change in a minor release; the package documentation says so
+
 ### Differences from docker compose
 
 The README carries this list.
@@ -230,6 +245,8 @@ The README carries this list.
 | Copy image content into volumes (via container export) | Heavy for large images. Add it if it turns out to be needed |
 | Ask users to put Apple container settings in the main compose file (`x-` extensions, variable defaults) | Makes users change a file shared with docker compose. The helper file avoids that |
 | One file for tool settings and compose overrides | Couldn't use compose's merge rules, and `config` couldn't show the difference |
+| Export only `pkg/api` (labels and options) | Other programs could recognize tunagi's containers but not run a project |
+| Move every `internal` package to `pkg` | Fixes naming, DNS, volume placement and the `container` JSON parsing as API, so they couldn't change without breaking callers |
 
 ## 7. Risks and open questions
 
@@ -242,13 +259,15 @@ Risks:
 
 Open questions:
 
+- `api.Settings` comes only from `Service.Load`, which fails when the compose file is gone or doesn't pass the checks. A Go caller therefore can't `Down` such a project, while the CLI can (`down` uses the unchecked loader, and `prune` uses only the machine settings). Decide whether to expose loading machine settings when a caller needs it
+
 - Behavior when Safari doesn't accept `*.localhost` with Secure cookies (not tested in browsers)
 - Name resolution under VPNs and on managed Macs whose gateway doesn't answer DNS (not tested)
 - Whether non-root containers (postgres runs as uid 999) can write to shared directories (not tested)
 
 ## 8. Verification
 
-- `go test ./...`: loading, checks, naming, golden files of the generated `container` commands, and the engine's recreate decisions
+- `go test ./...`: loading, checks, naming, golden files of the generated `container` commands, and the engine's recreate decisions. The example in `pkg/compose` is compiled but not run
 - `TUNAGI_PARITY=1`: compares `config` for the fixtures with the local docker compose v5.7.0
 - `TUNAGI_COMPAT=1`: on Apple container, checks network isolation and name resolution, ports, bind mounts, builds, volume persistence, healthchecks, shared volumes, configs and secrets
 - Public CI (GitHub-hosted Linux and macOS runners) runs `go vet` and `go test ./...`. The compatibility tests run on a local Mac

@@ -7,9 +7,8 @@ import (
 
 	"github.com/compose-spec/compose-go/v2/types"
 
-	"github.com/sasaron/tunagi/internal/api"
-	"github.com/sasaron/tunagi/internal/settings"
 	"github.com/sasaron/tunagi/internal/volume"
+	"github.com/sasaron/tunagi/pkg/api"
 )
 
 type Resource struct {
@@ -89,7 +88,7 @@ func (p Desired) Commands() []Command {
 
 type NetworkLabels map[string]map[string]string
 
-func DesiredState(p *types.Project, s settings.Settings, existing NetworkLabels) (Desired, error) {
+func DesiredState(p *types.Project, s api.Settings, existing NetworkLabels) (Desired, error) {
 	out := Desired{Builds: builds(p), Networks: networks(p)}
 	named, dirs := volume.Specs(p, s.DataDir)
 	out.Volumes, out.Dirs = resources(named), dirs
@@ -115,7 +114,7 @@ func networks(p *types.Project) []Resource {
 	return out
 }
 
-func containers(p *types.Project, s settings.Settings, existing NetworkLabels) ([]Container, error) {
+func containers(p *types.Project, s api.Settings, existing NetworkLabels) ([]Container, error) {
 	order, err := serviceOrder(p)
 	if err != nil {
 		return nil, err

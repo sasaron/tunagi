@@ -6,8 +6,8 @@ import (
 
 	"github.com/compose-spec/compose-go/v2/types"
 
-	"github.com/sasaron/tunagi/internal/api"
 	"github.com/sasaron/tunagi/internal/container"
+	"github.com/sasaron/tunagi/pkg/api"
 )
 
 func observedContainer(state, hash, digest string, labels map[string]string) container.Container {

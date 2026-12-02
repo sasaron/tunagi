@@ -9,7 +9,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/sasaron/tunagi/internal/api"
+	"github.com/sasaron/tunagi/pkg/api"
 )
 
 type projectSummary struct {
@@ -20,7 +20,7 @@ type projectSummary struct {
 }
 
 func projects(ctx context.Context, cmd *cobra.Command) ([]projectSummary, error) {
-	containers, err := newService(cmd).Client.Containers(ctx)
+	containers, err := newClient().Containers(ctx)
 	if err != nil {
 		return nil, err
 	}

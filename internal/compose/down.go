@@ -7,13 +7,12 @@ import (
 	"os"
 	"strings"
 
-	"github.com/sasaron/tunagi/internal/api"
 	"github.com/sasaron/tunagi/internal/paths"
-	"github.com/sasaron/tunagi/internal/settings"
 	"github.com/sasaron/tunagi/internal/volume"
+	"github.com/sasaron/tunagi/pkg/api"
 )
 
-func (e Service) Down(ctx context.Context, projectName string, s settings.Settings, volumes bool) error {
+func (e Service) Down(ctx context.Context, projectName string, s api.Settings, volumes bool) error {
 	if err := e.removeContainers(ctx, projectName); err != nil {
 		return err
 	}

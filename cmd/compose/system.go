@@ -26,15 +26,14 @@ func systemCommand() *cobra.Command {
 }
 
 func setupDNS(cmd *cobra.Command) error {
-	e := newService(cmd)
-	if err := requireSupported(cmd.Context(), e); err != nil {
+	if err := requireSupported(cmd.Context()); err != nil {
 		return err
 	}
 	s, err := loader.MachineSettings()
 	if err != nil {
 		return err
 	}
-	changed, err := dns.Register(cmd.Context(), e.Client, s.Domain, sudo(cmd))
+	changed, err := dns.Register(cmd.Context(), newClient(), s.Domain, sudo(cmd))
 	if err == nil && !changed {
 		fmt.Fprintf(cmd.OutOrStdout(), "The DNS domain %s is already registered.\n", s.Domain)
 	}
@@ -49,7 +48,7 @@ func teardown(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
-	changed, err := dns.Unregister(cmd.Context(), newService(cmd).Client, s.Domain, sudo(cmd))
+	changed, err := dns.Unregister(cmd.Context(), newClient(), s.Domain, sudo(cmd))
 	if err == nil && !changed {
 		fmt.Fprintf(cmd.OutOrStdout(), "The DNS domain %s is not registered.\n", s.Domain)
 	}

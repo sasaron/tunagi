@@ -10,13 +10,12 @@ import (
 
 	"github.com/compose-spec/compose-go/v2/types"
 
-	"github.com/sasaron/tunagi/internal/api"
 	"github.com/sasaron/tunagi/internal/dns"
 	"github.com/sasaron/tunagi/internal/hash"
 	"github.com/sasaron/tunagi/internal/naming"
-	"github.com/sasaron/tunagi/internal/settings"
 	"github.com/sasaron/tunagi/internal/units"
 	"github.com/sasaron/tunagi/internal/volume"
+	"github.com/sasaron/tunagi/pkg/api"
 )
 
 type runOptions struct {
@@ -26,7 +25,7 @@ type runOptions struct {
 	remove  bool
 }
 
-func run(p *types.Project, s settings.Settings, svc types.ServiceConfig, o runOptions, domains map[string]string) (Container, error) {
+func run(p *types.Project, s api.Settings, svc types.ServiceConfig, o runOptions, domains map[string]string) (Container, error) {
 	name := containerName(p, svc, o)
 	ports := publishedPorts(svc, s)
 	networks, aliases, err := networkArgs(p, svc, o, domains)
@@ -78,7 +77,7 @@ func containerName(p *types.Project, svc types.ServiceConfig, o runOptions) stri
 	return naming.Container(p.Name, svc.Name, o.number)
 }
 
-func publishedPorts(svc types.ServiceConfig, s settings.Settings) []types.ServicePortConfig {
+func publishedPorts(svc types.ServiceConfig, s api.Settings) []types.ServicePortConfig {
 	if s.NoPublish {
 		return nil
 	}
@@ -161,7 +160,7 @@ func portArgs(ports []types.ServicePortConfig) Command {
 	return cmd
 }
 
-func mountArgs(p *types.Project, s settings.Settings, svc types.ServiceConfig, number int) (Command, error) {
+func mountArgs(p *types.Project, s api.Settings, svc types.ServiceConfig, number int) (Command, error) {
 	var cmd Command
 	shared := volume.Shared(p)
 	for _, v := range svc.Volumes {
@@ -189,7 +188,7 @@ func identityArgs(svc types.ServiceConfig) Command {
 	return cmd
 }
 
-func resourceArgs(svc types.ServiceConfig, s settings.Settings) Command {
+func resourceArgs(svc types.ServiceConfig, s api.Settings) Command {
 	var cmd Command
 	if cpus := cpus(svc); cpus > 0 {
 		cmd = append(cmd, "-c", strconv.Itoa(cpus))
@@ -280,7 +279,7 @@ func containerLabels(svc types.ServiceConfig, number int, proxyTarget string) ma
 	return labels
 }
 
-func configHash(p *types.Project, s settings.Settings, svc types.ServiceConfig, name string, oneshot bool, labels map[string]string, cmd Command) string {
+func configHash(p *types.Project, s api.Settings, svc types.ServiceConfig, name string, oneshot bool, labels map[string]string, cmd Command) string {
 	stable := maps.Clone(labels)
 	for _, k := range []string{api.LabelConfigFiles, api.LabelWorkingDir, api.LabelEnvFiles} {
 		delete(stable, k)
@@ -340,7 +339,7 @@ func memory(svc types.ServiceConfig) int64 {
 	return int64(svc.MemLimit)
 }
 
-func convertOneoff(p *types.Project, s settings.Settings, service string, existing NetworkLabels, o api.RunOptions) (Container, error) {
+func convertOneoff(p *types.Project, s api.Settings, service string, existing NetworkLabels, o api.RunOptions) (Container, error) {
 	svc, ok := p.Services[service]
 	if !ok {
 		return Container{}, fmt.Errorf("no such service: %s", service)

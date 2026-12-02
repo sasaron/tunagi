@@ -10,9 +10,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/sasaron/tunagi/internal/api"
-	"github.com/sasaron/tunagi/internal/compose"
 	"github.com/sasaron/tunagi/internal/container"
+	"github.com/sasaron/tunagi/pkg/api"
+	composeapi "github.com/sasaron/tunagi/pkg/compose"
 )
 
 type globalFlags struct {
@@ -48,12 +48,12 @@ func New() *cobra.Command {
 	return root
 }
 
-func newService(cmd *cobra.Command) compose.Service {
-	return compose.Service{
-		Client: container.Client{Runner: container.Exec{}},
-		Out:    cmd.OutOrStdout(),
-		Err:    cmd.ErrOrStderr(),
-	}
+func newService(cmd *cobra.Command) api.Service {
+	return composeapi.NewComposeService(cmd.OutOrStdout(), cmd.ErrOrStderr())
+}
+
+func newClient() container.Client {
+	return container.Client{Runner: container.Exec{}}
 }
 
 func streams(cmd *cobra.Command) api.Streams {

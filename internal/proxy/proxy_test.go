@@ -8,8 +8,8 @@ import (
 	"net/url"
 	"testing"
 
-	"github.com/sasaron/tunagi/internal/api"
 	"github.com/sasaron/tunagi/internal/container"
+	"github.com/sasaron/tunagi/pkg/api"
 )
 
 func TestServeForwardsKeepingHost(t *testing.T) {

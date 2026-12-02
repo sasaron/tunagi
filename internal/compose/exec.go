@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/sasaron/tunagi/internal/api"
 	"github.com/sasaron/tunagi/internal/container"
 	"github.com/sasaron/tunagi/internal/naming"
+	"github.com/sasaron/tunagi/pkg/api"
 )
 
 func (e Service) Exec(ctx context.Context, projectName, service string, o api.ExecOptions, stdio api.Streams) (int, error) {

@@ -5,16 +5,15 @@ import (
 
 	"github.com/compose-spec/compose-go/v2/types"
 
-	"github.com/sasaron/tunagi/internal/api"
-	"github.com/sasaron/tunagi/internal/settings"
+	"github.com/sasaron/tunagi/pkg/api"
 )
 
-func (e Service) Up(ctx context.Context, p *types.Project, s settings.Settings, o api.UpOptions) ([]Container, error) {
+func (e Service) Up(ctx context.Context, p *types.Project, s api.Settings, o api.UpOptions) ([]Container, error) {
 	desired, err := e.converge(ctx, p, s, reconcileOptions{build: o.Build, removeOrphans: o.RemoveOrphans})
 	return desired.Containers, err
 }
 
-func (e Service) PlanUp(ctx context.Context, p *types.Project, s settings.Settings, o api.UpOptions) (Plan, error) {
+func (e Service) PlanUp(ctx context.Context, p *types.Project, s api.Settings, o api.UpOptions) (Plan, error) {
 	desired, observed, err := e.desiredAndObserved(ctx, p, s)
 	if err != nil {
 		return Plan{}, err
@@ -22,7 +21,7 @@ func (e Service) PlanUp(ctx context.Context, p *types.Project, s settings.Settin
 	return reconcile(p, desired, observed, reconcileOptions{build: o.Build, removeOrphans: o.RemoveOrphans})
 }
 
-func (e Service) desiredAndObserved(ctx context.Context, p *types.Project, s settings.Settings) (Desired, ObservedState, error) {
+func (e Service) desiredAndObserved(ctx context.Context, p *types.Project, s api.Settings) (Desired, ObservedState, error) {
 	labels, err := e.networkLabels(ctx)
 	if err != nil {
 		return Desired{}, ObservedState{}, err
@@ -36,7 +35,7 @@ func (e Service) desiredAndObserved(ctx context.Context, p *types.Project, s set
 }
 
 // Builds run before the rest is reconciled so containers are compared against the images they produce.
-func (e Service) converge(ctx context.Context, p *types.Project, s settings.Settings, opts reconcileOptions) (Desired, error) {
+func (e Service) converge(ctx context.Context, p *types.Project, s api.Settings, opts reconcileOptions) (Desired, error) {
 	desired, observed, err := e.desiredAndObserved(ctx, p, s)
 	if err != nil {
 		return Desired{}, err

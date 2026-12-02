@@ -15,7 +15,7 @@ func startCommand(g *globalFlags) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return newService(cmd).StartServices(cmd.Context(), p.Name, args)
+			return newService(cmd).Start(cmd.Context(), p.Name, args)
 		},
 	}
 }

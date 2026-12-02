@@ -15,7 +15,7 @@ func stopCommand(g *globalFlags) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return newService(cmd).StopServices(cmd.Context(), p.Name, args)
+			return newService(cmd).Stop(cmd.Context(), p.Name, args)
 		},
 	}
 }

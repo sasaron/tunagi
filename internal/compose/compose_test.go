@@ -12,9 +12,8 @@ import (
 	"github.com/compose-spec/compose-go/v2/loader"
 	"github.com/compose-spec/compose-go/v2/types"
 
-	"github.com/sasaron/tunagi/internal/api"
 	"github.com/sasaron/tunagi/internal/container"
-	"github.com/sasaron/tunagi/internal/settings"
+	"github.com/sasaron/tunagi/pkg/api"
 )
 
 type fakeRunner struct {
@@ -72,7 +71,7 @@ func load(t *testing.T, yaml string) *types.Project {
 	return p
 }
 
-var testSettings = settings.Settings{Domain: "t.internal"}
+var testSettings = api.Settings{Domain: "t.internal"}
 
 func hashOf(t *testing.T, p *types.Project, name string) string {
 	t.Helper()
@@ -152,7 +151,7 @@ func TestDownIgnoresContainersAlreadyGone(t *testing.T) {
 		fail: map[string]error{"container delete --force p-a-run-1": fmt.Errorf("%w: exit status 1", api.ErrNotFound)},
 	}
 	e := Service{Client: container.Client{Runner: f}, Out: io.Discard, Err: io.Discard}
-	if err := e.Down(context.Background(), "p", settings.Settings{DataDir: t.TempDir()}, false); err != nil {
+	if err := e.Down(context.Background(), "p", api.Settings{DataDir: t.TempDir()}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := ranWith(f.ran, "container delete")

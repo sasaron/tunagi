@@ -6,11 +6,10 @@ import (
 
 	"github.com/compose-spec/compose-go/v2/types"
 
-	"github.com/sasaron/tunagi/internal/api"
-	"github.com/sasaron/tunagi/internal/settings"
+	"github.com/sasaron/tunagi/pkg/api"
 )
 
-func (e Service) RunOneoff(ctx context.Context, p *types.Project, s settings.Settings, service string, o api.RunOptions, stdio api.Streams) (int, error) {
+func (e Service) RunOneoff(ctx context.Context, p *types.Project, s api.Settings, service string, o api.RunOptions, stdio api.Streams) (int, error) {
 	if _, ok := p.Services[service]; !ok {
 		return 1, fmt.Errorf("no such service: %s", service)
 	}

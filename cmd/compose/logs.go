@@ -3,8 +3,8 @@ package compose
 import (
 	"github.com/spf13/cobra"
 
-	"github.com/sasaron/tunagi/internal/api"
 	"github.com/sasaron/tunagi/internal/loader"
+	"github.com/sasaron/tunagi/pkg/api"
 )
 
 func logsCommand(g *globalFlags) *cobra.Command {

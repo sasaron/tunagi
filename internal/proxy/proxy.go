@@ -10,9 +10,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/sasaron/tunagi/internal/api"
 	"github.com/sasaron/tunagi/internal/container"
 	"github.com/sasaron/tunagi/internal/dns"
+	"github.com/sasaron/tunagi/pkg/api"
 )
 
 const (

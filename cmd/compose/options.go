@@ -4,26 +4,24 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/sasaron/tunagi/internal/compose"
 	"github.com/sasaron/tunagi/internal/container"
 	"github.com/sasaron/tunagi/internal/dns"
 	"github.com/sasaron/tunagi/internal/loader"
-	"github.com/sasaron/tunagi/internal/settings"
 )
 
-func requireDNS(ctx context.Context, e compose.Service, s settings.Settings) error {
-	if err := requireSupported(ctx, e); err != nil {
+func requireDNS(ctx context.Context, domain string) error {
+	if err := requireSupported(ctx); err != nil {
 		return err
 	}
-	registered, err := dns.Registered(ctx, e.Client, s.Domain)
+	registered, err := dns.Registered(ctx, newClient(), domain)
 	if err != nil || registered {
 		return err
 	}
-	return fmt.Errorf("the DNS domain %s is not registered; containers can't find each other by name until you run once:\n\n  tunagi system setup", s.Domain)
+	return fmt.Errorf("the DNS domain %s is not registered; containers can't find each other by name until you run once:\n\n  tunagi system setup", domain)
 }
 
-func requireSupported(ctx context.Context, e compose.Service) error {
-	version, err := e.Client.Version(ctx)
+func requireSupported(ctx context.Context) error {
+	version, err := newClient().Version(ctx)
 	if err != nil {
 		return fmt.Errorf("can't run container (is Apple container installed and started? try `container system start`): %w", err)
 	}

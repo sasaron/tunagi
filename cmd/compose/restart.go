@@ -16,10 +16,10 @@ func restartCommand(g *globalFlags) *cobra.Command {
 				return err
 			}
 			e := newService(cmd)
-			if err := e.StopServices(cmd.Context(), p.Name, args); err != nil {
+			if err := e.Stop(cmd.Context(), p.Name, args); err != nil {
 				return err
 			}
-			return e.StartServices(cmd.Context(), p.Name, args)
+			return e.Start(cmd.Context(), p.Name, args)
 		},
 	}
 }

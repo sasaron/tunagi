@@ -41,7 +41,7 @@ func runPrune(cmd *cobra.Command, volumes bool) error {
 			continue
 		}
 		fmt.Fprintf(cmd.ErrOrStderr(), "Project %s: %s is gone\n", p.name, p.workingDir)
-		if err := newService(cmd).Down(cmd.Context(), p.name, s, volumes); err != nil {
+		if err := newService(cmd).Down(cmd.Context(), p.name, s.Settings, volumes); err != nil {
 			return err
 		}
 	}

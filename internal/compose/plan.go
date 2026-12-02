@@ -1,10 +1,9 @@
 package compose
 
 import (
-	"fmt"
-	"strings"
-
 	"github.com/compose-spec/compose-go/v2/types"
+
+	"github.com/sasaron/tunagi/pkg/api"
 )
 
 type OperationType int
@@ -71,17 +70,15 @@ func (p Plan) only(types ...OperationType) Plan {
 	return out
 }
 
-func (p Plan) String() string {
-	var b strings.Builder
-	for _, w := range p.Warnings {
-		fmt.Fprintf(&b, "warning: %s\n", w)
-	}
+// API returns the plan as the public type.
+func (p Plan) API() api.Plan {
+	out := api.Plan{Warnings: p.Warnings}
 	for _, op := range p.Operations {
-		fmt.Fprintf(&b, "%s %s", op.Type, op.Target)
-		if op.Reason != "" {
-			fmt.Fprintf(&b, " (%s)", op.Reason)
-		}
-		b.WriteString("\n")
+		out.Operations = append(out.Operations, api.Operation{Type: op.Type.String(), Target: op.Target, Reason: op.Reason})
 	}
-	return b.String()
+	return out
+}
+
+func (p Plan) String() string {
+	return p.API().String()
 }

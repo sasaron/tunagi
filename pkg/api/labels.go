@@ -1,5 +1,7 @@
 package api
 
+// Labels tunagi sets on the objects it creates. The com.docker.compose labels
+// have the same meaning as in docker compose.
 const (
 	LabelProject     = "com.docker.compose.project"
 	LabelService     = "com.docker.compose.service"
@@ -11,6 +13,9 @@ const (
 	LabelNetwork     = "com.docker.compose.network"
 	LabelConfigHash  = "com.docker.compose.config-hash"
 	LabelNumber      = "com.docker.compose.container-number"
+
+	// LabelProxyTarget is the 127.0.0.1 address the *.localhost proxy forwards to.
 	LabelProxyTarget = "dev.tunagi.proxy-target"
+	// LabelNetworkHash is a hash of a network's internal flag and subnets.
 	LabelNetworkHash = "dev.tunagi.network-hash"
 )

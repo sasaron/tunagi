@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"sync"
 
-	"github.com/sasaron/tunagi/internal/api"
+	"github.com/sasaron/tunagi/pkg/api"
 )
 
 func (e Service) Logs(ctx context.Context, projectName string, services []string, o api.LogOptions) error {

@@ -133,12 +133,25 @@ Behaves differently:
 - File change notifications from the Mac don't reach containers. Use polling in file watchers
 - Each container gets 1 GiB of memory and 4 CPUs unless the compose file or a setting says otherwise
 
+## Go API
+
+Other programs can load and run projects the way the CLI does, with [`pkg/compose`](https://pkg.go.dev/github.com/sasaron/tunagi/pkg/compose) and the types in [`pkg/api`](https://pkg.go.dev/github.com/sasaron/tunagi/pkg/api). The API may change before v1.
+
+```go
+svc := compose.NewComposeService(os.Stdout, os.Stderr)
+p, s, err := svc.Load(ctx, api.ProjectOptions{ProjectDir: "."})
+if err != nil {
+	return err
+}
+_, err = svc.Up(ctx, p, s, api.UpOptions{})
+```
+
 ## Development
 
 ```sh
 go test ./...
-TUNAGI_PARITY=1 go test ./internal/cli/   # compare `config` with docker compose
-TUNAGI_COMPAT=1 go test ./internal/cli/   # run fixtures on Apple container
+TUNAGI_PARITY=1 go test ./cmd/compose/   # compare `config` with docker compose
+TUNAGI_COMPAT=1 go test ./cmd/compose/   # run fixtures on Apple container
 ```
 
 The design and its reasons are in [docs/design.md](docs/design.md).

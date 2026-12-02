@@ -12,9 +12,9 @@ import (
 
 	"github.com/compose-spec/compose-go/v2/types"
 
-	"github.com/sasaron/tunagi/internal/api"
 	"github.com/sasaron/tunagi/internal/loader"
 	"github.com/sasaron/tunagi/internal/settings"
+	"github.com/sasaron/tunagi/pkg/api"
 )
 
 var (
@@ -37,8 +37,8 @@ func TestUpGolden(t *testing.T) {
 			t.Fatal(err)
 		}
 		t.Run(filepath.Base(dir), func(t *testing.T) {
-			s := settings.Settings{Domain: settings.DefaultDomain, ProxyPort: settings.DefaultProxyPort}
-			p, err := loader.Load(context.Background(), loader.Options{WorkingDir: dir, Domain: s.Domain, ProxyPort: s.ProxyPort})
+			s := api.Settings{Domain: settings.DefaultDomain}
+			p, err := loader.Load(context.Background(), loader.Options{WorkingDir: dir, Domain: s.Domain, ProxyPort: settings.DefaultProxyPort})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -79,7 +79,7 @@ func TestQuote(t *testing.T) {
 }
 
 func TestHashIgnoresHowFilesWereGiven(t *testing.T) {
-	s := settings.Settings{Domain: "t.internal", DataDir: t.TempDir()}
+	s := api.Settings{Domain: "t.internal", DataDir: t.TempDir()}
 	hash := func(configFiles, content string) string {
 		p := &types.Project{
 			Name:     "p",
@@ -101,7 +101,7 @@ func TestHashIgnoresHowFilesWereGiven(t *testing.T) {
 }
 
 func TestUpRejectsNamesThatCollide(t *testing.T) {
-	s := settings.Settings{Domain: "t.internal"}
+	s := api.Settings{Domain: "t.internal"}
 	net := map[string]*types.ServiceNetworkConfig{"default": nil}
 	p := &types.Project{
 		Name:     "p",
@@ -117,7 +117,7 @@ func TestUpRejectsNamesThatCollide(t *testing.T) {
 }
 
 func TestContainerNameIsUsedAndResolvable(t *testing.T) {
-	s := settings.Settings{Domain: "t.internal"}
+	s := api.Settings{Domain: "t.internal"}
 	p := &types.Project{
 		Name:     "p",
 		Networks: types.Networks{"default": {Name: "p_default"}},

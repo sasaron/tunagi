@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/sasaron/tunagi/pkg/api"
 )
 
 func write(t *testing.T, body string) string {
@@ -21,7 +23,7 @@ func TestLoadDefaultsWithoutFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := Settings{Domain: DefaultDomain, ProxyPort: DefaultProxyPort, DataDir: got.DataDir}
+	want := Settings{Settings: api.Settings{Domain: DefaultDomain, DataDir: got.DataDir}, ProxyPort: DefaultProxyPort}
 	if got != want {
 		t.Fatalf("got %+v, want %+v", got, want)
 	}
@@ -34,7 +36,7 @@ func TestLoadRepoOverridesUserDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := Settings{Domain: "box.internal", ProxyPort: 9000, Memory: "4g", CPUs: 2, DataDir: got.DataDir, Worktree: true}
+	want := Settings{Settings: api.Settings{Domain: "box.internal", Memory: "4g", CPUs: 2, DataDir: got.DataDir}, ProxyPort: 9000, Worktree: true}
 	if got != want {
 		t.Fatalf("got %+v, want %+v", got, want)
 	}

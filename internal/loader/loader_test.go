@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sasaron/tunagi/internal/api"
+	"github.com/sasaron/tunagi/pkg/api"
 )
 
 func files(t *testing.T, m map[string]string) string {

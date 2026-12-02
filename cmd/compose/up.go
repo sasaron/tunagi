@@ -11,12 +11,10 @@ import (
 	"github.com/compose-spec/compose-go/v2/types"
 	"github.com/spf13/cobra"
 
-	"github.com/sasaron/tunagi/internal/api"
-	"github.com/sasaron/tunagi/internal/compose"
 	"github.com/sasaron/tunagi/internal/dns"
 	"github.com/sasaron/tunagi/internal/loader"
-	"github.com/sasaron/tunagi/internal/settings"
 	"github.com/sasaron/tunagi/internal/validator"
+	"github.com/sasaron/tunagi/pkg/api"
 )
 
 type upFlags struct {
@@ -52,12 +50,12 @@ func runUp(cmd *cobra.Command, g *globalFlags, services []string, u upFlags) err
 	}
 	e := newService(cmd)
 	if u.dryRun {
-		return printPlan(cmd, e, p, s, u.UpOptions)
+		return printPlan(cmd, e, p, s.Settings, u.UpOptions)
 	}
-	if err := requireDNS(ctx, e, s); err != nil {
+	if err := requireDNS(ctx, s.Domain); err != nil {
 		return err
 	}
-	containers, err := e.Up(ctx, p, s, u.UpOptions)
+	containers, err := e.Up(ctx, p, s.Settings, u.UpOptions)
 	if err == nil && s.NoPublish {
 		printUnpublished(cmd, p, s.Domain, s.ProxyPort)
 	}
@@ -67,8 +65,8 @@ func runUp(cmd *cobra.Command, g *globalFlags, services []string, u upFlags) err
 	return attach(ctx, e, p, containers, err)
 }
 
-func printPlan(cmd *cobra.Command, e compose.Service, p *types.Project, s settings.Settings, o api.UpOptions) error {
-	if err := requireSupported(cmd.Context(), e); err != nil {
+func printPlan(cmd *cobra.Command, e api.Service, p *types.Project, s api.Settings, o api.UpOptions) error {
+	if err := requireSupported(cmd.Context()); err != nil {
 		return err
 	}
 	plan, err := e.PlanUp(cmd.Context(), p, s, o)
@@ -79,9 +77,9 @@ func printPlan(cmd *cobra.Command, e compose.Service, p *types.Project, s settin
 	return err
 }
 
-func attach(ctx context.Context, e compose.Service, p *types.Project, containers []compose.Container, upErr error) error {
+func attach(ctx context.Context, e api.Service, p *types.Project, containers []api.Container, upErr error) error {
 	stop := func() error {
-		return e.StopServices(context.WithoutCancel(ctx), p.Name, slices.Collect(maps.Keys(p.Services)))
+		return e.Stop(context.WithoutCancel(ctx), p.Name, slices.Collect(maps.Keys(p.Services)))
 	}
 	if upErr != nil {
 		if ctx.Err() != nil {

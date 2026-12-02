@@ -12,8 +12,8 @@ import (
 	"github.com/compose-spec/compose-go/v2/consts"
 	"github.com/compose-spec/compose-go/v2/types"
 
-	"github.com/sasaron/tunagi/internal/api"
 	"github.com/sasaron/tunagi/internal/dns"
+	"github.com/sasaron/tunagi/pkg/api"
 )
 
 const (

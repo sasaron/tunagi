@@ -8,10 +8,10 @@ import (
 
 	"github.com/compose-spec/compose-go/v2/types"
 
-	"github.com/sasaron/tunagi/internal/api"
 	"github.com/sasaron/tunagi/internal/dns"
 	"github.com/sasaron/tunagi/internal/hash"
 	"github.com/sasaron/tunagi/internal/naming"
+	"github.com/sasaron/tunagi/pkg/api"
 )
 
 func networkDomains(p *types.Project, domain string, existing NetworkLabels) map[string]string {

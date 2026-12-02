@@ -9,6 +9,7 @@ import (
 	"github.com/BurntSushi/toml"
 
 	"github.com/sasaron/tunagi/internal/paths"
+	"github.com/sasaron/tunagi/pkg/api"
 )
 
 const (
@@ -17,14 +18,11 @@ const (
 	DefaultProxyPort = 8080
 )
 
+// Settings are the public settings plus the ones only the CLI and the loader use.
 type Settings struct {
-	Domain    string
+	api.Settings
 	ProxyPort int
-	Memory    string
-	CPUs      int
-	DataDir   string
 	Worktree  bool
-	NoPublish bool
 }
 
 type defaults struct {
@@ -52,7 +50,7 @@ func Load(userPath, repoPath string) (Settings, error) {
 	if err != nil {
 		return Settings{}, err
 	}
-	s := Settings{Domain: DefaultDomain, ProxyPort: DefaultProxyPort, DataDir: dataDir}
+	s := Settings{Settings: api.Settings{Domain: DefaultDomain, DataDir: dataDir}, ProxyPort: DefaultProxyPort}
 
 	var u userFile
 	if err := decode(userPath, &u); err != nil {

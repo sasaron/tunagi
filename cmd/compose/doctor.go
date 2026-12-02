@@ -37,7 +37,7 @@ func runDoctor(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
-	ctx, client := cmd.Context(), newService(cmd).Client
+	ctx, client := cmd.Context(), newClient()
 	r := &report{out: cmd.OutOrStdout()}
 	if version, err := client.Version(ctx); err != nil {
 		r.check(false, "container is not reachable: %v", err)

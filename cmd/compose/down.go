@@ -16,7 +16,7 @@ func downCommand(g *globalFlags) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return newService(cmd).Down(cmd.Context(), p.Name, s, volumes)
+			return newService(cmd).Down(cmd.Context(), p.Name, s.Settings, volumes)
 		},
 	}
 	cmd.Flags().BoolVarP(&volumes, "volumes", "v", false, "remove named volumes and anonymous volumes")

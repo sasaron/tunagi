@@ -11,7 +11,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/sasaron/tunagi/internal/api"
+	"github.com/sasaron/tunagi/pkg/api"
 )
 
 type Runner interface {

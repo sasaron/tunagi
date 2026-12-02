@@ -1,15 +1,12 @@
 package compose
 
 import (
-	"crypto/rand"
-	"encoding/hex"
 	"os"
 
 	"github.com/spf13/cobra"
 
-	"github.com/sasaron/tunagi/internal/api"
 	"github.com/sasaron/tunagi/internal/loader"
-	"github.com/sasaron/tunagi/internal/naming"
+	"github.com/sasaron/tunagi/pkg/api"
 )
 
 type runFlags struct {
@@ -40,16 +37,10 @@ func runRun(cmd *cobra.Command, g *globalFlags, service string, command []string
 	if err != nil {
 		return err
 	}
-	e := newService(cmd)
-	if err := requireDNS(ctx, e, s); err != nil {
+	if err := requireDNS(ctx, s.Domain); err != nil {
 		return err
 	}
-	suffix := make([]byte, 3)
-	if _, err := rand.Read(suffix); err != nil {
-		return err
-	}
-	code, err := e.RunOneoff(ctx, p, s, service, api.RunOptions{
-		Name:        naming.Oneoff(p.Name, service, hex.EncodeToString(suffix)),
+	code, err := newService(cmd).Run(ctx, p, s.Settings, service, api.RunOptions{
 		Command:     command,
 		ServicePort: r.servicePorts,
 		Interactive: isTerminal(os.Stdin) && isTerminal(os.Stdout),
