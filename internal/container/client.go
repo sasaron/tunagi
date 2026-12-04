@@ -7,7 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -21,8 +23,24 @@ type Runner interface {
 
 type Exec struct{}
 
-func (Exec) Run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) error {
+type envKey struct{}
+
+// WithEnv adds environment variables to the container CLI that Exec runs under ctx.
+func WithEnv(ctx context.Context, env ...string) context.Context {
+	prev, _ := ctx.Value(envKey{}).([]string)
+	return context.WithValue(ctx, envKey{}, append(slices.Clone(prev), env...))
+}
+
+func command(ctx context.Context, args []string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, args[0], args[1:]...)
+	if env, _ := ctx.Value(envKey{}).([]string); len(env) > 0 {
+		cmd.Env = append(os.Environ(), env...)
+	}
+	return cmd
+}
+
+func (Exec) Run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) error {
+	cmd := command(ctx, args)
 	var captured bytes.Buffer
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdin, stdout, io.MultiWriter(stderr, &captured)
 	err := cmd.Run()
@@ -34,7 +52,7 @@ func (Exec) Run(ctx context.Context, args []string, stdin io.Reader, stdout, std
 
 func (Exec) Output(ctx context.Context, args []string) ([]byte, error) {
 	var stderr bytes.Buffer
-	cmd := exec.CommandContext(ctx, args[0], args[1:]...)
+	cmd := command(ctx, args)
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
 	if err != nil {

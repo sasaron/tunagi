@@ -11,6 +11,7 @@ import (
 	"github.com/compose-spec/compose-go/v2/types"
 
 	"github.com/sasaron/tunagi/internal/dns"
+	"github.com/sasaron/tunagi/internal/dockerapi"
 	"github.com/sasaron/tunagi/internal/hash"
 	"github.com/sasaron/tunagi/internal/naming"
 	"github.com/sasaron/tunagi/internal/units"
@@ -48,7 +49,7 @@ func run(p *types.Project, s api.Settings, svc types.ServiceConfig, o runOptions
 		resourceArgs(svc, s),
 		securityArgs(svc),
 		terminalArgs(svc),
-		dockerAPIArgs(svc),
+		dockerSocketArgs(svc, name),
 		entry,
 		Command{image(p, svc)},
 		args,
@@ -165,6 +166,9 @@ func mountArgs(p *types.Project, s api.Settings, svc types.ServiceConfig, number
 	var cmd Command
 	shared := volume.Shared(p)
 	for _, v := range svc.Volumes {
+		if isDockerSocket(v) {
+			continue
+		}
 		arg, err := volume.MountArgs(p, s.DataDir, svc.Name+"-"+strconv.Itoa(number), shared, v)
 		if err != nil {
 			return nil, err
@@ -301,12 +305,32 @@ func runCommand(name string, o runOptions, labels map[string]string, args Comman
 	return slices.Concat(cmd, labelArgs(labels), args)
 }
 
-// dockerAPIArgs (study only) forwards SSH_AUTH_SOCK, the study's Docker API, via --ssh.
-func dockerAPIArgs(svc types.ServiceConfig) Command {
-	if ext, ok := svc.Extensions["x-tunagi"].(map[string]any); ok && ext["docker_api"] == true {
-		return Command{"--ssh"}
+// dockerSocket is where services expect the Docker socket.
+const dockerSocket = "/var/run/docker.sock"
+
+func mountsDockerSocket(svc types.ServiceConfig) bool {
+	return slices.ContainsFunc(svc.Volumes, isDockerSocket)
+}
+
+func isDockerSocket(v types.ServiceVolumeConfig) bool {
+	return v.Type == types.VolumeTypeBind && (v.Source == dockerSocket || v.Target == dockerSocket)
+}
+
+// dockerSocketArgs replaces a docker.sock mount: virtiofs can't carry a socket, so
+// --ssh forwards the project's Docker API socket (SSH_AUTH_SOCK) instead.
+// HOSTNAME lets the service find its own container, as Docker sets it.
+func dockerSocketArgs(svc types.ServiceConfig, name string) Command {
+	if !mountsDockerSocket(svc) {
+		return nil
 	}
-	return nil
+	cmd := Command{"--ssh"}
+	if _, ok := svc.Environment["DOCKER_HOST"]; !ok {
+		cmd = append(cmd, "-e", "DOCKER_HOST=unix://"+dockerapi.SocketInContainer)
+	}
+	if _, ok := svc.Environment["HOSTNAME"]; !ok {
+		cmd = append(cmd, "-e", "HOSTNAME="+name)
+	}
+	return cmd
 }
 
 func httpPort(svc types.ServiceConfig) string {

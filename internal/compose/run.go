@@ -32,5 +32,5 @@ func (e Service) RunOneoff(ctx context.Context, p *types.Project, s api.Settings
 	if err != nil {
 		return 1, err
 	}
-	return exitStatus(e.Client.Runner.Run(ctx, c.Run, stdio.In, stdio.Out, stdio.Err))
+	return exitStatus(e.Client.Runner.Run(withDockerSocket(ctx, p.Name, s), c.Run, stdio.In, stdio.Out, stdio.Err))
 }

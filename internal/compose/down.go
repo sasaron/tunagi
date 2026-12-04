@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/sasaron/tunagi/internal/container"
 	"github.com/sasaron/tunagi/internal/paths"
 	"github.com/sasaron/tunagi/internal/volume"
 	"github.com/sasaron/tunagi/pkg/api"
@@ -36,6 +37,12 @@ func (e Service) removeContainers(ctx context.Context, projectName string) error
 	if err != nil {
 		return err
 	}
+	// Containers a service started through the Docker API hold the project's networks.
+	started, err := e.dockerAPIContainers(ctx, projectName)
+	if err != nil {
+		return err
+	}
+	containers = append(started, containers...)
 	for _, c := range containers {
 		fmt.Fprintf(e.Err, "Container %s Removing\n", c.ID)
 		if err := e.run(ctx, Command{"container", "delete", "--force", c.ID}); err != nil && !errors.Is(err, api.ErrNotFound) {
@@ -89,4 +96,18 @@ func (e Service) releaseSharedDirs(dataDir, projectName string) error {
 		}
 	}
 	return err
+}
+
+func (e Service) dockerAPIContainers(ctx context.Context, projectName string) ([]container.Container, error) {
+	all, err := e.Client.Containers(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []container.Container
+	for _, c := range all {
+		if c.Labels[api.LabelDockerAPIProject] == projectName {
+			out = append(out, c)
+		}
+	}
+	return out, nil
 }

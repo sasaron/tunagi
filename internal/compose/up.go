@@ -5,6 +5,8 @@ import (
 
 	"github.com/compose-spec/compose-go/v2/types"
 
+	"github.com/sasaron/tunagi/internal/container"
+	"github.com/sasaron/tunagi/internal/paths"
 	"github.com/sasaron/tunagi/pkg/api"
 )
 
@@ -36,6 +38,7 @@ func (e Service) desiredAndObserved(ctx context.Context, p *types.Project, s api
 
 // Builds run before the rest is reconciled so containers are compared against the images they produce.
 func (e Service) converge(ctx context.Context, p *types.Project, s api.Settings, opts reconcileOptions) (Desired, error) {
+	ctx = withDockerSocket(ctx, p.Name, s)
 	desired, observed, err := e.desiredAndObserved(ctx, p, s)
 	if err != nil {
 		return Desired{}, err
@@ -57,4 +60,10 @@ func (e Service) converge(ctx context.Context, p *types.Project, s api.Settings,
 		return desired, err
 	}
 	return desired, e.execute(ctx, plan, s.DataDir)
+}
+
+// withDockerSocket points --ssh, which only services mounting docker.sock get, at the
+// project's Docker API socket.
+func withDockerSocket(ctx context.Context, project string, s api.Settings) context.Context {
+	return container.WithEnv(ctx, "SSH_AUTH_SOCK="+paths.DockerSocket(s.DataDir, project))
 }
