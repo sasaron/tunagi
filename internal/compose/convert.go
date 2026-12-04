@@ -48,6 +48,7 @@ func run(p *types.Project, s api.Settings, svc types.ServiceConfig, o runOptions
 		resourceArgs(svc, s),
 		securityArgs(svc),
 		terminalArgs(svc),
+		dockerAPIArgs(svc),
 		entry,
 		Command{image(p, svc)},
 		args,
@@ -298,6 +299,17 @@ func runCommand(name string, o runOptions, labels map[string]string, args Comman
 	}
 	cmd = append(cmd, "--name", name)
 	return slices.Concat(cmd, labelArgs(labels), args)
+}
+
+// dockerAPIArgs is part of the docker-api study (docs/docker-api-study.md), not a
+// supported feature. With x-tunagi.docker_api, the container gets the socket named by
+// tunagi's SSH_AUTH_SOCK at /var/host-services/ssh-auth.sock, where the study's
+// Docker API listens.
+func dockerAPIArgs(svc types.ServiceConfig) Command {
+	if ext, ok := svc.Extensions["x-tunagi"].(map[string]any); ok && ext["docker_api"] == true {
+		return Command{"--ssh"}
+	}
+	return nil
 }
 
 func httpPort(svc types.ServiceConfig) string {
