@@ -1,6 +1,4 @@
-// Command dockerapi is a study prototype, not part of tunagi: a Docker Engine API
-// subset on a unix socket that LocalStack 4.4.0's Lambda (docker-py 7.1.0) needs,
-// translated to the container CLI. It logs every request; unknown routes get 501.
+// Command dockerapi is a study prototype: the Docker API subset LocalStack's Lambda needs.
 package main
 
 import (
@@ -377,8 +375,7 @@ func appleList(ctx context.Context) ([]appleContainer, error) {
 	return list, nil
 }
 
-// visible reports whether a container in Apple container may be seen through the API:
-// the project's compose containers (read-only) and containers this API created.
+// visible: the project's compose containers and the ones this API created.
 func (s *server) visible(c appleContainer) bool {
 	l := c.Configuration.Labels
 	return l["com.docker.compose.project"] == s.project || l[labelOwner] == s.project
@@ -474,8 +471,7 @@ func (s *server) list(w http.ResponseWriter) {
 	writeJSON(w, 200, out)
 }
 
-// The study answers every path as an existing directory: before start it can't look
-// into the image. LocalStack then sends a tar of "." to be put at that directory.
+// archiveStat reports every path as a directory; the image can't be read before start.
 func (s *server) archiveStat(w http.ResponseWriter, r *http.Request, id string) {
 	rec := s.find(id)
 	if rec == nil {
@@ -524,9 +520,9 @@ func untar(r io.Reader, dir string) (int, error) {
 			return n, err
 		}
 		n++
-		target := filepath.Join(dir, filepath.FromSlash(path.Clean("/"+h.Name)))
-		if !strings.HasPrefix(target, filepath.Clean(dir)) {
-			return n, fmt.Errorf("entry %s leaves the destination", h.Name)
+		target, err := within(dir, h.Name)
+		if err != nil {
+			return n, err
 		}
 		switch h.Typeflag {
 		case tar.TypeDir:
@@ -546,23 +542,26 @@ func untar(r io.Reader, dir string) (int, error) {
 				return n, err
 			}
 			f.Close()
-		case tar.TypeSymlink:
-			_ = os.MkdirAll(filepath.Dir(target), 0o755)
-			_ = os.Remove(target)
-			if err := os.Symlink(h.Linkname, target); err != nil {
-				return n, err
-			}
+		case tar.TypeSymlink, tar.TypeLink:
+			// A link could point later entries outside dir.
+			return n, fmt.Errorf("entry %s is a link, which this study refuses", h.Name)
 		default:
 			log.Printf("ARCHIVE skip %s (type %c)", h.Name, h.Typeflag)
 		}
 	}
 }
 
-// mounts turns the staged tree into bind mounts. Starting from /, it descends while a
-// directory holds exactly one subdirectory and nothing else; the first directory
-// holding files is mounted whole. Files directly under / are mounted one by one.
-// A mount hides what the image has at that path: that is the main deviation from
-// Docker, where put_archive merges into the image's filesystem.
+// within resolves name under dir and fails if it leaves dir.
+func within(dir, name string) (string, error) {
+	target := filepath.Join(dir, filepath.FromSlash(path.Clean("/"+name)))
+	rel, err := filepath.Rel(dir, target)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return "", fmt.Errorf("entry %s leaves the destination", name)
+	}
+	return target, nil
+}
+
+// mounts mounts the first directory holding files; it hides the image's content there.
 func mounts(root string) ([][2]string, error) {
 	if _, err := os.Stat(root); err != nil {
 		return nil, nil
@@ -631,8 +630,7 @@ func (s *server) start(w http.ResponseWriter, r *http.Request, id string) {
 	if rec.Platform != "" {
 		args = append(args, "--platform", rec.Platform)
 	}
-	// Each archive is staged and mounted on its own, so two archives that share an
-	// ancestor (/ and /var/task) don't make one mount of the common ancestor.
+	// One archive at a time, so / and /var/task don't become one mount of /var.
 	var ms [][2]string
 	for i := 1; i <= rec.Archives; i++ {
 		m, err := mounts(filepath.Join(rec.Staging, fmt.Sprint(i)))
@@ -702,8 +700,7 @@ func (s *server) remove(w http.ResponseWriter, r *http.Request, id string) {
 	w.WriteHeader(204)
 }
 
-// logs answers in Docker's multiplexed format (Tty is false): an 8-byte header per frame.
-// Apple container keeps one stream, so everything is sent as stdout.
+// logs sends everything as stdout frames: Apple container keeps one stream.
 func (s *server) logs(w http.ResponseWriter, r *http.Request, id string) {
 	rec := s.find(id)
 	if rec == nil {

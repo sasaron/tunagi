@@ -301,10 +301,7 @@ func runCommand(name string, o runOptions, labels map[string]string, args Comman
 	return slices.Concat(cmd, labelArgs(labels), args)
 }
 
-// dockerAPIArgs is part of the docker-api study, not a
-// supported feature. With x-tunagi.docker_api, the container gets the socket named by
-// tunagi's SSH_AUTH_SOCK at /var/host-services/ssh-auth.sock, where the study's
-// Docker API listens.
+// dockerAPIArgs (study only) forwards SSH_AUTH_SOCK, the study's Docker API, via --ssh.
 func dockerAPIArgs(svc types.ServiceConfig) Command {
 	if ext, ok := svc.Extensions["x-tunagi"].(map[string]any); ok && ext["docker_api"] == true {
 		return Command{"--ssh"}
