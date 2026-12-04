@@ -18,4 +18,7 @@ const (
 	LabelProxyTarget = "dev.tunagi.proxy-target"
 	// LabelNetworkHash is a hash of a network's internal flag and subnets.
 	LabelNetworkHash = "dev.tunagi.network-hash"
+	// LabelDockerAPIProject marks containers started through the Docker API that
+	// tunagi serves to a service mounting docker.sock. down removes them.
+	LabelDockerAPIProject = "dev.tunagi.docker-api.project"
 )

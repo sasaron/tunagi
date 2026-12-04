@@ -11,6 +11,7 @@ import (
 	"github.com/compose-spec/compose-go/v2/types"
 
 	"github.com/sasaron/tunagi/internal/dns"
+	"github.com/sasaron/tunagi/internal/dockerapi"
 	"github.com/sasaron/tunagi/internal/hash"
 	"github.com/sasaron/tunagi/internal/naming"
 	"github.com/sasaron/tunagi/internal/units"
@@ -48,6 +49,7 @@ func run(p *types.Project, s api.Settings, svc types.ServiceConfig, o runOptions
 		resourceArgs(svc, s),
 		securityArgs(svc),
 		terminalArgs(svc),
+		dockerSocketArgs(svc, name),
 		entry,
 		Command{image(p, svc)},
 		args,
@@ -138,6 +140,9 @@ func dnsArgs(svc types.ServiceConfig, search []string) Command {
 func envArgs(svc types.ServiceConfig) Command {
 	var cmd Command
 	for _, k := range slices.Sorted(maps.Keys(svc.Environment)) {
+		if k == "DOCKER_HOST" && replacesDockerHost(svc) {
+			continue
+		}
 		if v := svc.Environment[k]; v != nil {
 			cmd = append(cmd, "-e", k+"="+*v)
 		}
@@ -164,6 +169,9 @@ func mountArgs(p *types.Project, s api.Settings, svc types.ServiceConfig, number
 	var cmd Command
 	shared := volume.Shared(p)
 	for _, v := range svc.Volumes {
+		if isDockerSocket(v) {
+			continue
+		}
 		arg, err := volume.MountArgs(p, s.DataDir, svc.Name+"-"+strconv.Itoa(number), shared, v)
 		if err != nil {
 			return nil, err
@@ -298,6 +306,44 @@ func runCommand(name string, o runOptions, labels map[string]string, args Comman
 	}
 	cmd = append(cmd, "--name", name)
 	return slices.Concat(cmd, labelArgs(labels), args)
+}
+
+// dockerSocket is where services expect the Docker socket.
+const dockerSocket = "/var/run/docker.sock"
+
+func mountsDockerSocket(svc types.ServiceConfig) bool {
+	return slices.ContainsFunc(svc.Volumes, isDockerSocket)
+}
+
+func isDockerSocket(v types.ServiceVolumeConfig) bool {
+	return v.Type == types.VolumeTypeBind && (v.Source == dockerSocket || v.Target == dockerSocket)
+}
+
+// dockerSocketArgs replaces a docker.sock mount: virtiofs can't carry a socket, so
+// --ssh forwards the project's Docker API socket (SSH_AUTH_SOCK) instead.
+// HOSTNAME lets the service find its own container, as Docker sets it.
+func dockerSocketArgs(svc types.ServiceConfig, name string) Command {
+	if !mountsDockerSocket(svc) {
+		return nil
+	}
+	cmd := Command{"--ssh"}
+	if replacesDockerHost(svc) {
+		cmd = append(cmd, "-e", "DOCKER_HOST=unix://"+dockerapi.SocketInContainer)
+	}
+	if _, ok := svc.Environment["HOSTNAME"]; !ok {
+		cmd = append(cmd, "-e", "HOSTNAME="+name)
+	}
+	return cmd
+}
+
+// replacesDockerHost: a unix DOCKER_HOST pointed at the dropped mount, and no unix
+// socket crosses into the container, so tunagi's socket takes its place.
+func replacesDockerHost(svc types.ServiceConfig) bool {
+	if !mountsDockerSocket(svc) {
+		return false
+	}
+	v := svc.Environment["DOCKER_HOST"]
+	return v == nil || *v == "" || strings.HasPrefix(*v, "unix://")
 }
 
 func httpPort(svc types.ServiceConfig) string {

@@ -46,3 +46,13 @@ func ProjectObject(dataDir, project, kind, name string) string {
 func BuildLock(dataDir string) string {
 	return filepath.Join(dataDir, "build.lock")
 }
+
+// DockerSocket is where the project's Docker API listens, for services mounting docker.sock.
+func DockerSocket(dataDir, project string) string {
+	return filepath.Join(Project(dataDir, project), "docker.sock")
+}
+
+// DockerStaging holds files put into the Docker API's containers before they start.
+func DockerStaging(dataDir, project string) string {
+	return filepath.Join(Project(dataDir, project), "docker-staging")
+}

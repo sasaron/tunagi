@@ -43,7 +43,7 @@ func New() *cobra.Command {
 	f.StringVar(&g.auxFile, "tunagi-file", "", "tunagi override file to add when --file is given")
 	f.BoolVar(&g.worktree, "worktree", false, "give each git worktree its own project and don't publish ports outside the main worktree")
 
-	root.AddCommand(configCommand(g), upCommand(g), downCommand(g), psCommand(g), logsCommand(g), runCommand(g), systemCommand(), doctorCommand(), proxyCommand(), lsCommand(), pruneCommand(),
+	root.AddCommand(configCommand(g), upCommand(g), downCommand(g), psCommand(g), logsCommand(g), runCommand(g), systemCommand(), doctorCommand(), proxyCommand(), lsCommand(), pruneCommand(), dockerAPICommand(g),
 		execCommand(g), stopCommand(g), startCommand(g), restartCommand(g), pullCommand(g))
 	return root
 }
