@@ -1,4 +1,4 @@
-# Docker Engine API で兄弟コンテナを起こす仕組みの検討と試作
+# コンテナの中から Docker Engine API で別のコンテナを起こす仕組みの検討と試作
 
 確認日: 2026-12-04。この文書は検討と試作の記録で、design.md はまだ変えていない。
 
@@ -150,7 +150,7 @@ TCP は確かめきれなかった。Mac で python の HTTP サーバを 0.0.0.
 | 実装の量 | 試作で Go 787 行と tunagi 側 12 行。本体にすると状態の永続化、down との連携、試験が増える | socktainer の起動と停止、プロジェクトの境界の proxy、search domain の注入。境界の proxy は A とほぼ同じ量になる | 起動前のディレクトリの流し込みを入れる変更。量は未見積もり |
 | LocalStack が動くか | 動いた（第 9 節） | 既定の設定では動かないと読める（未実行）。下記 | 受け入れられれば B と同じ問題が残る |
 | 壊れやすさ | LocalStack と docker-py の呼び方に合わせて作るので、版が上がると足りない API が出うる。未知の呼び出しは 501 で分かる | socktainer の版とネットワークの作り（DNS の sidecar、環境変数の DSN の書き換え）に依る | 上流の判断に依る |
-| design.md 第 2 節に収まるか | 収まらない。対象外の書き換えが要る。ただし「プロジェクトに閉じた、兄弟コンテナを起こす分だけ」に絞れる | 収まらない。Docker API を tunagi の外に置くが、tunagi の名前解決と食い違う | B と同じ |
+| design.md 第 2 節に収まるか | 収まらない。対象外の書き換えが要る。ただし「compose のサービスが同じプロジェクトの中に別のコンテナを起こす分だけ」に絞れる | 収まらない。Docker API を tunagi の外に置くが、tunagi の名前解決と食い違う | B と同じ |
 
 B が LocalStack で動かないと読んだ理由。socktainer v1.6.1 は、起動前のコンテナへの PUT archive を `stagePreStartInjection` で受けるが、tar にディレクトリの項目があると `cannot copy a directory into ... before it starts` で断る（`Sources/socktainer/Clients/ClientArchiveService.swift`）。ディレクトリのマウントは image の内容を隠すから、というのがコメントにある理由である。LocalStack は `Util.tar_path` で `<dir>/.` を丸ごと tar にするので、init の一式（`./var`、`./var/rapid` を含む）の PUT で断られるはずである。socktainer は実行していないので、ここは読んだだけの結論である。
 
@@ -168,7 +168,7 @@ A を推す。理由は 3 つある。
 2. tunagi の名前解決（search domain）とプロジェクトの境界を、API の側で直接当てられる。B では LocalStack が search domain を送らないので外から補う必要があり、プロジェクトの境界にも proxy が要る。その量は A と大きく変わらない
 3. 既定の設定（`LAMBDA_PREBUILD_IMAGES` なし）では、B と C は起動前のディレクトリの流し込みで止まると読める。直すには socktainer の設計判断を覆す必要がある。`LAMBDA_PREBUILD_IMAGES=1` で避けられる可能性はあり、B を捨てる理由は 1 と 2 のほうが強い
 
-A は design.md の「Docker Engine API は対象外」を覆す。範囲は「compose のサービスが兄弟コンテナを起こすための、プロジェクトに閉じた最小の API」に絞り、汎用の Docker 互換は引き続き対象外にする、という書き方を提案する。
+A は design.md の「Docker Engine API は対象外」を覆す。範囲は「compose のサービスが同じプロジェクトの中に別のコンテナを起こすための、プロジェクトに閉じた最小の API」に絞り、汎用の Docker 互換は引き続き対象外にする、という書き方を提案する。
 
 ## 9. 試作の結果
 
