@@ -1,4 +1,4 @@
-# docker-api study only (tunagi docs/docker-api-study.md). Not committed to hakomichi.
+# docker-api study only. Not committed to hakomichi.
 services:
   localstack:
     x-tunagi:

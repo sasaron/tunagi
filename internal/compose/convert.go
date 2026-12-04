@@ -301,7 +301,7 @@ func runCommand(name string, o runOptions, labels map[string]string, args Comman
 	return slices.Concat(cmd, labelArgs(labels), args)
 }
 
-// dockerAPIArgs is part of the docker-api study (docs/docker-api-study.md), not a
+// dockerAPIArgs is part of the docker-api study, not a
 // supported feature. With x-tunagi.docker_api, the container gets the socket named by
 // tunagi's SSH_AUTH_SOCK at /var/host-services/ssh-auth.sock, where the study's
 // Docker API listens.

@@ -1,7 +1,6 @@
 // Command dockerapi is a study prototype, not part of tunagi: a Docker Engine API
 // subset on a unix socket that LocalStack 4.4.0's Lambda (docker-py 7.1.0) needs,
 // translated to the container CLI. It logs every request; unknown routes get 501.
-// See docs/docker-api-study.md.
 package main
 
 import (
