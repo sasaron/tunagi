@@ -50,6 +50,9 @@ func serveDockerAPI(ctx context.Context, socket string, c dockerapi.Config) erro
 	if err := os.MkdirAll(filepath.Dir(socket), 0o700); err != nil {
 		return err
 	}
+	if dockerapi.Serving(socket) {
+		return fmt.Errorf("the Docker API of project %s is already served on %s", c.Project, socket)
+	}
 	if err := os.Remove(socket); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}

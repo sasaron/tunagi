@@ -49,6 +49,9 @@ func (s *server) visible(c appleContainer) bool {
 func (s *server) inspectDoc(rec *record, ac *appleContainer) map[string]any {
 	networks := map[string]any{}
 	state := "created"
+	if rec != nil {
+		state = rec.State.String()
+	}
 	if ac != nil {
 		state = ac.Status.State
 		for _, n := range ac.Status.Networks {
@@ -102,16 +105,17 @@ func (s *server) lookupApple(ctx context.Context, appleID string) (*appleContain
 
 func (s *server) containerInspect(w http.ResponseWriter, id string) {
 	ctx := context.Background()
-	if rec := s.find(id); rec != nil {
+	if found := s.find(id); found != nil {
+		rec := s.snapshot(found)
 		var ac *appleContainer
-		if rec.Started {
+		if rec.State == running || rec.State == stopped {
 			var err error
 			if ac, err = s.lookupApple(ctx, rec.AppleID); err != nil {
 				writeErr(w, 500, err.Error())
 				return
 			}
 		}
-		writeJSON(w, 200, s.inspectDoc(rec, ac))
+		writeJSON(w, 200, s.inspectDoc(&rec, ac))
 		return
 	}
 	ac, err := s.lookupApple(ctx, id)

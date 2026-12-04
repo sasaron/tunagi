@@ -140,6 +140,9 @@ func dnsArgs(svc types.ServiceConfig, search []string) Command {
 func envArgs(svc types.ServiceConfig) Command {
 	var cmd Command
 	for _, k := range slices.Sorted(maps.Keys(svc.Environment)) {
+		if k == "DOCKER_HOST" && replacesDockerHost(svc) {
+			continue
+		}
 		if v := svc.Environment[k]; v != nil {
 			cmd = append(cmd, "-e", k+"="+*v)
 		}
@@ -324,13 +327,23 @@ func dockerSocketArgs(svc types.ServiceConfig, name string) Command {
 		return nil
 	}
 	cmd := Command{"--ssh"}
-	if _, ok := svc.Environment["DOCKER_HOST"]; !ok {
+	if replacesDockerHost(svc) {
 		cmd = append(cmd, "-e", "DOCKER_HOST=unix://"+dockerapi.SocketInContainer)
 	}
 	if _, ok := svc.Environment["HOSTNAME"]; !ok {
 		cmd = append(cmd, "-e", "HOSTNAME="+name)
 	}
 	return cmd
+}
+
+// replacesDockerHost: a unix DOCKER_HOST pointed at the dropped mount, and no unix
+// socket crosses into the container, so tunagi's socket takes its place.
+func replacesDockerHost(svc types.ServiceConfig) bool {
+	if !mountsDockerSocket(svc) {
+		return false
+	}
+	v := svc.Environment["DOCKER_HOST"]
+	return v == nil || *v == "" || strings.HasPrefix(*v, "unix://")
 }
 
 func httpPort(svc types.ServiceConfig) string {

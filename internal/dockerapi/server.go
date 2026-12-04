@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"os/exec"
 	"regexp"
@@ -115,9 +116,32 @@ func ctr(ctx context.Context, args ...string) ([]byte, error) {
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
-	log.Printf("CLI container %s (%s) err=%v", strings.Join(args, " "), time.Since(start).Round(time.Millisecond), err)
+	log.Printf("CLI container %s (%s) err=%v", strings.Join(redact(args), " "), time.Since(start).Round(time.Millisecond), err)
 	if err != nil {
 		return out, fmt.Errorf("container %s: %w: %s", args[0], err, strings.TrimSpace(stderr.String()))
 	}
 	return out, nil
+}
+
+// Serving reports whether an API answers on socket.
+func Serving(socket string) bool {
+	c, err := net.DialTimeout("unix", socket, time.Second)
+	if err != nil {
+		return false
+	}
+	c.Close()
+	return true
+}
+
+// redact hides environment values, which often hold credentials, from the log.
+func redact(args []string) []string {
+	out := slices.Clone(args)
+	for i := 1; i < len(out); i++ {
+		if out[i-1] == "-e" {
+			if k, _, ok := strings.Cut(out[i], "="); ok {
+				out[i] = k + "=…"
+			}
+		}
+	}
+	return out
 }

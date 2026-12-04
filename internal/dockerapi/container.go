@@ -1,6 +1,7 @@
 package dockerapi
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/binary"
@@ -8,9 +9,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -47,8 +51,32 @@ type record struct {
 	Platform   string
 	Staging    string
 	Created    time.Time
-	Started    bool
-	Archives   int // number of archives staged, each under Staging/<n>
+	State      state
+	Archives   []int // archives staged, each under Staging/<n>
+	next       int   // number of the next archive
+}
+
+type state int
+
+const (
+	created state = iota
+	starting
+	running
+	stopped
+)
+
+func (st state) String() string {
+	return [...]string{"created", "starting", "running", "exited"}[st]
+}
+
+// snapshot copies rec under the lock, for reading without it.
+func (s *server) snapshot(rec *record) record {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c := *rec
+	c.Networks = slices.Clone(rec.Networks)
+	c.Archives = slices.Clone(rec.Archives)
+	return c
 }
 
 type createBody struct {
@@ -88,6 +116,14 @@ func (s *server) create(w http.ResponseWriter, r *http.Request) {
 	body, _ := io.ReadAll(r.Body)
 	var b createBody
 	if err := json.Unmarshal(body, &b); err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	if b.Image == "" || strings.HasPrefix(b.Image, "-") {
+		writeErr(w, 400, "invalid image "+b.Image)
+		return
+	}
+	if err := checkCreate(b); err != nil {
 		writeErr(w, 400, err.Error())
 		return
 	}
@@ -131,17 +167,58 @@ func (s *server) create(w http.ResponseWriter, r *http.Request) {
 		Staging:    filepath.Join(s.data, id),
 		Created:    time.Now(),
 	}
-	s.mu.Lock()
-	for _, other := range s.records {
-		if other.Name == name {
-			s.mu.Unlock()
-			writeErr(w, 409, "Conflict. The container name "+name+" is already in use")
-			return
-		}
+	if other := s.find(name); other != nil && !s.gone(r.Context(), other) {
+		writeErr(w, 409, "Conflict. The container name "+name+" is already in use")
+		return
 	}
+	s.mu.Lock()
 	s.records[id] = rec
 	s.mu.Unlock()
 	writeJSON(w, 201, map[string]any{"Id": id, "Warnings": []string{}})
+}
+
+// reservedLabels are tunagi's and compose's; a client setting them could leave the
+// project or take over another project's proxy routes.
+var reservedLabels = []string{"dev.tunagi.", "com.docker.compose."}
+
+func checkCreate(b createBody) error {
+	for _, e := range b.Env {
+		// Apple container fills in a bare KEY from tunagi's own environment.
+		if k, _, ok := strings.Cut(e, "="); !ok || k == "" {
+			return fmt.Errorf("environment entry %q needs the form KEY=VALUE", e)
+		}
+	}
+	for k, v := range b.Labels {
+		for _, p := range reservedLabels {
+			if strings.HasPrefix(k, p) {
+				return fmt.Errorf("label %s is reserved", k)
+			}
+		}
+		if k == "" || strings.Contains(k+v, "=") {
+			return fmt.Errorf("label %s=%s is not supported", k, v)
+		}
+	}
+	return nil
+}
+
+// gone drops a record whose container was removed outside the API, as by tunagi down.
+func (s *server) gone(ctx context.Context, rec *record) bool {
+	if st := s.snapshot(rec).State; st != running && st != stopped {
+		return false
+	}
+	ac, err := s.lookupApple(ctx, rec.AppleID)
+	if err != nil || ac != nil {
+		return false
+	}
+	s.forget(rec)
+	return true
+}
+
+func (s *server) forget(rec *record) {
+	os.RemoveAll(rec.Staging)
+	s.mu.Lock()
+	delete(s.records, rec.ID)
+	s.mu.Unlock()
 }
 
 func (s *server) find(idOrName string) *record {
@@ -156,33 +233,65 @@ func (s *server) find(idOrName string) *record {
 }
 
 func (s *server) list(w http.ResponseWriter) {
-	var out []map[string]any
+	out := []map[string]any{}
 	s.mu.Lock()
 	for _, rec := range s.records {
-		out = append(out, map[string]any{"Id": rec.ID, "Names": []string{"/" + rec.Name}, "Image": rec.Image, "Labels": rec.Labels, "State": map[bool]string{true: "running", false: "created"}[rec.Started]})
+		out = append(out, map[string]any{"Id": rec.ID, "Names": []string{"/" + rec.Name}, "Image": rec.Image, "Labels": rec.Labels, "State": rec.State.String()})
 	}
 	s.mu.Unlock()
 	writeJSON(w, 200, out)
 }
 
 func (s *server) start(w http.ResponseWriter, r *http.Request, id string) {
-	rec := s.find(id)
-	if rec == nil {
+	found := s.find(id)
+	if found == nil {
 		writeErr(w, 404, "No such container: "+id)
 		return
 	}
-	if rec.Started {
+	s.mu.Lock()
+	prev := found.State
+	if prev == starting || prev == running {
+		s.mu.Unlock()
 		w.WriteHeader(304)
 		return
 	}
-	args := []string{"run", "-d", "--name", rec.AppleID,
-		"--label", api.LabelDockerAPIProject + "=" + s.project, "--label", labelDocker + "=" + rec.Name}
-	for k, v := range rec.Labels {
-		args = append(args, "--label", k+"="+v)
+	found.State = starting
+	rec := *found
+	rec.Networks = slices.Clone(found.Networks)
+	rec.Archives = slices.Clone(found.Archives)
+	s.mu.Unlock()
+	// The CLI must finish even if the client hangs up, or the container is left half made.
+	ctx := context.WithoutCancel(r.Context())
+	var err error
+	if prev == stopped {
+		_, err = ctr(ctx, "start", rec.AppleID)
+	} else {
+		err = s.run(ctx, rec)
 	}
+	s.mu.Lock()
+	if err != nil {
+		found.State = prev
+	} else {
+		found.State = running
+	}
+	s.mu.Unlock()
+	if err != nil {
+		writeErr(w, 500, err.Error())
+		return
+	}
+	w.WriteHeader(204)
+}
+
+func (s *server) run(ctx context.Context, rec record) error {
+	args := []string{"run", "-d", "--name", rec.AppleID}
+	for _, k := range slices.Sorted(maps.Keys(rec.Labels)) {
+		args = append(args, "--label", k+"="+rec.Labels[k])
+	}
+	// tunagi's labels go last: the CLI keeps the last value of a key.
+	args = append(args, "--label", api.LabelDockerAPIProject+"="+s.project, "--label", labelDocker+"="+rec.Name)
 	for _, n := range rec.Networks {
 		args = append(args, "--network", n)
-		if d, ok := s.searchDomain(r.Context(), n); ok {
+		if d, ok := s.searchDomain(ctx, n); ok {
 			args = append(args, "--dns-search", d)
 		}
 	}
@@ -196,17 +305,17 @@ func (s *server) start(w http.ResponseWriter, r *http.Request, id string) {
 		args = append(args, "--platform", rec.Platform)
 	}
 	// One archive at a time, so / and /var/task don't become one mount of /var.
-	var ms [][2]string
-	for i := 1; i <= rec.Archives; i++ {
-		m, err := mounts(filepath.Join(rec.Staging, fmt.Sprint(i)))
+	for _, n := range rec.Archives {
+		ms, err := mounts(filepath.Join(rec.Staging, fmt.Sprint(n)))
 		if err != nil {
-			writeErr(w, 500, err.Error())
-			return
+			return err
 		}
-		ms = append(ms, m...)
-	}
-	for _, m := range ms {
-		args = append(args, "-v", m[0]+":"+m[1])
+		for _, m := range ms {
+			if strings.Contains(m[0]+m[1], ":") {
+				return fmt.Errorf("can't mount %s: Apple container takes no colon in a mount path", m[1])
+			}
+			args = append(args, "-v", m[0]+":"+m[1])
+		}
 	}
 	cmd := rec.Cmd
 	if len(rec.Entrypoint) > 0 {
@@ -215,14 +324,8 @@ func (s *server) start(w http.ResponseWriter, r *http.Request, id string) {
 	}
 	args = append(args, rec.Image)
 	args = append(args, cmd...)
-	if _, err := ctr(r.Context(), args...); err != nil {
-		writeErr(w, 500, err.Error())
-		return
-	}
-	s.mu.Lock()
-	rec.Started = true
-	s.mu.Unlock()
-	w.WriteHeader(204)
+	_, err := ctr(ctx, args...)
+	return err
 }
 
 func (s *server) stop(w http.ResponseWriter, r *http.Request, id string) {
@@ -231,18 +334,29 @@ func (s *server) stop(w http.ResponseWriter, r *http.Request, id string) {
 		writeErr(w, 404, "No such container: "+id)
 		return
 	}
-	if !rec.Started {
+	if s.snapshot(rec).State != running {
 		w.WriteHeader(304)
 		return
 	}
-	t := r.URL.Query().Get("t")
-	if t == "" {
-		t = "10"
+	args := []string{"stop"}
+	// Docker's t=-1 waits without limit; the CLI has no such value, so its default applies.
+	if t := r.URL.Query().Get("t"); t != "" {
+		n, err := strconv.Atoi(t)
+		if err != nil {
+			writeErr(w, 400, "invalid t "+t)
+			return
+		}
+		if n >= 0 {
+			args = append(args, "--time", t)
+		}
 	}
-	if _, err := ctr(r.Context(), "stop", "--time", t, rec.AppleID); err != nil {
+	if _, err := ctr(context.WithoutCancel(r.Context()), append(args, rec.AppleID)...); err != nil {
 		writeErr(w, 500, err.Error())
 		return
 	}
+	s.mu.Lock()
+	rec.State = stopped
+	s.mu.Unlock()
 	w.WriteHeader(204)
 }
 
@@ -252,16 +366,17 @@ func (s *server) remove(w http.ResponseWriter, r *http.Request, id string) {
 		writeErr(w, 404, "No such container: "+id)
 		return
 	}
-	if rec.Started {
-		if _, err := ctr(r.Context(), "delete", "--force", rec.AppleID); err != nil {
+	switch s.snapshot(rec).State {
+	case starting:
+		writeErr(w, 409, "container "+id+" is starting")
+		return
+	case running, stopped:
+		if _, err := ctr(context.WithoutCancel(r.Context()), "delete", "--force", rec.AppleID); err != nil && !s.gone(r.Context(), rec) {
 			writeErr(w, 500, err.Error())
 			return
 		}
 	}
-	os.RemoveAll(rec.Staging)
-	s.mu.Lock()
-	delete(s.records, rec.ID)
-	s.mu.Unlock()
+	s.forget(rec)
 	w.WriteHeader(204)
 }
 
@@ -273,7 +388,7 @@ func (s *server) logs(w http.ResponseWriter, r *http.Request, id string) {
 		return
 	}
 	var out []byte
-	if rec.Started {
+	if st := s.snapshot(rec).State; st == running || st == stopped {
 		var err error
 		if out, err = ctr(r.Context(), "logs", rec.AppleID); err != nil {
 			writeErr(w, 500, err.Error())

@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"net/netip"
+	"slices"
 
 	"github.com/sasaron/tunagi/internal/dns"
 	"github.com/sasaron/tunagi/pkg/api"
@@ -67,7 +69,9 @@ func (s *server) networkInspect(w http.ResponseWriter, name string) {
 				continue
 			}
 			gateway = n.IPv4Gateway
-			subnet = n.IPv4Address
+			if p, err := netip.ParsePrefix(n.IPv4Address); err == nil {
+				subnet = p.Masked().String()
+			}
 			id, cname := c.Configuration.ID, c.Configuration.ID
 			if rec := byApple[c.Configuration.ID]; rec != nil {
 				id, cname = rec.ID, rec.Name
@@ -94,12 +98,14 @@ func (s *server) networkConnect(w http.ResponseWriter, r *http.Request, name str
 		writeErr(w, 403, fmt.Sprintf("network %s does not belong to project %s", name, s.project))
 		return
 	}
-	if rec.Started {
-		writeErr(w, 409, "Apple container can't attach a network to a running container")
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if rec.State != created {
+		writeErr(w, 409, "Apple container can attach a network only before the container starts")
 		return
 	}
-	s.mu.Lock()
-	rec.Networks = append(rec.Networks, name)
-	s.mu.Unlock()
+	if !slices.Contains(rec.Networks, name) {
+		rec.Networks = append(rec.Networks, name)
+	}
 	w.WriteHeader(200)
 }

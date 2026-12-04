@@ -26,8 +26,14 @@ func (s *server) imageRoutes() []route {
 func (s *server) pull(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	ref := q.Get("fromImage")
-	if tag := q.Get("tag"); tag != "" {
+	if tag := q.Get("tag"); strings.HasPrefix(tag, "sha256:") {
+		ref += "@" + tag
+	} else if tag != "" {
 		ref += ":" + tag
+	}
+	if ref == "" || strings.HasPrefix(ref, "-") {
+		writeErr(w, 400, "invalid image "+ref)
+		return
 	}
 	args := []string{"image", "pull"}
 	if pl := q.Get("platform"); pl != "" {
@@ -41,21 +47,22 @@ func (s *server) pull(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) imageInspect(w http.ResponseWriter, name string) {
+	if strings.HasPrefix(name, "-") {
+		writeErr(w, 404, "No such image: "+name)
+		return
+	}
 	out, err := ctr(context.Background(), "image", "inspect", name)
 	if err != nil {
 		writeErr(w, 404, "No such image: "+name)
 		return
 	}
 	var raw []struct {
-		Index struct {
-			Digest string `json:"digest"`
-		} `json:"index"`
-		Name string `json:"name"`
+		ID string `json:"id"`
 	}
 	_ = json.Unmarshal(out, &raw)
 	id := ""
-	if len(raw) > 0 {
-		id = raw[0].Index.Digest
+	if len(raw) > 0 && raw[0].ID != "" {
+		id = "sha256:" + raw[0].ID
 	}
 	writeJSON(w, 200, map[string]any{"Id": id, "RepoTags": []string{name}, "RepoDigests": []string{}, "Os": "linux"})
 }

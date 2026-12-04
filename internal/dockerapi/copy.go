@@ -44,20 +44,27 @@ func (s *server) archivePut(w http.ResponseWriter, r *http.Request, id string) {
 		writeErr(w, 404, "No such container: "+id)
 		return
 	}
-	if rec.Started {
+	s.mu.Lock()
+	if rec.State != created {
+		s.mu.Unlock()
 		writeErr(w, 409, "files can be put into a container only before it starts")
 		return
 	}
-	s.mu.Lock()
-	rec.Archives++
-	root := filepath.Join(rec.Staging, fmt.Sprint(rec.Archives))
+	rec.next++
+	num := rec.next
 	s.mu.Unlock()
+	root := filepath.Join(rec.Staging, fmt.Sprint(num))
 	dest := r.URL.Query().Get("path")
 	n, err := untar(r.Body, root, dest)
 	if err != nil {
+		// A broken archive must not be mounted half extracted.
+		os.RemoveAll(root)
 		writeErr(w, 500, err.Error())
 		return
 	}
+	s.mu.Lock()
+	rec.Archives = append(rec.Archives, num)
+	s.mu.Unlock()
 	log.Printf("ARCHIVE %s: %d entries into %s", rec.Name, n, dest)
 	w.WriteHeader(200)
 }
