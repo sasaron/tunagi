@@ -7,5 +7,5 @@ import (
 )
 
 func main() {
-	os.Exit(compose.Main())
+	os.Exit(compose.Main()) //nolint:forbidigo // main is where the process exits
 }

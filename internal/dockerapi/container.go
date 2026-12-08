@@ -31,7 +31,7 @@ func (s *server) containerRoutes() []route {
 	return []route{
 		{"POST /containers/create", s.create},
 		{"GET /containers/json", func(w http.ResponseWriter, r *http.Request) { s.list(w) }},
-		{"GET /containers/{id}/json", func(w http.ResponseWriter, r *http.Request) { s.containerInspect(w, r.PathValue("id")) }},
+		{"GET /containers/{id}/json", func(w http.ResponseWriter, r *http.Request) { s.containerInspect(w, r, r.PathValue("id")) }},
 		{"POST /containers/{id}/start", id(s.start)},
 		{"POST /containers/{id}/stop", id(s.stop)},
 		{"GET /containers/{id}/logs", id(s.logs)},
@@ -82,21 +82,21 @@ func (s *server) snapshot(rec *record) record {
 }
 
 type createBody struct {
-	Image      string
-	Entrypoint json.RawMessage
-	Cmd        json.RawMessage
-	Env        []string
-	Labels     map[string]string
+	Image      string            `json:"Image"`
+	Entrypoint json.RawMessage   `json:"Entrypoint"`
+	Cmd        json.RawMessage   `json:"Cmd"`
+	Env        []string          `json:"Env"`
+	Labels     map[string]string `json:"Labels"`
 	HostConfig struct {
-		DNS          []string `json:"Dns"`
-		NetworkMode  string
-		Binds        []string
-		Mounts       []json.RawMessage
-		PortBindings map[string]any
-	}
+		DNS          []string          `json:"Dns"`
+		NetworkMode  string            `json:"NetworkMode"`
+		Binds        []string          `json:"Binds"`
+		Mounts       []json.RawMessage `json:"Mounts"`
+		PortBindings map[string]any    `json:"PortBindings"`
+	} `json:"HostConfig"`
 	NetworkingConfig struct {
-		EndpointsConfig map[string]any
-	}
+		EndpointsConfig map[string]any `json:"EndpointsConfig"`
+	} `json:"NetworkingConfig"`
 }
 
 func stringsOf(raw json.RawMessage) []string {
@@ -142,7 +142,7 @@ func (s *server) create(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "the container must join a network of project "+s.project)
 		return
 	}
-	if !s.ownNetwork(net) {
+	if !s.ownNetwork(r.Context(), net) {
 		writeErr(w, 403, fmt.Sprintf("network %s does not belong to project %s", net, s.project))
 		return
 	}

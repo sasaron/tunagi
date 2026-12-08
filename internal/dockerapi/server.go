@@ -105,7 +105,9 @@ func notImplemented(w http.ResponseWriter, m, p string) {
 func writeJSON(w http.ResponseWriter, code int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(code)
-	_ = json.NewEncoder(w).Encode(v)
+	if err := json.NewEncoder(w).Encode(v); err != nil {
+		log.Printf("ERR writing the response: %v", err)
+	}
 }
 
 func writeErr(w http.ResponseWriter, code int, msg string) {

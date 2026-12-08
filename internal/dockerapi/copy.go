@@ -35,7 +35,18 @@ func (s *server) archiveStat(w http.ResponseWriter, r *http.Request, id string) 
 		return
 	}
 	p := r.URL.Query().Get("path")
-	stat, _ := json.Marshal(map[string]any{"name": path.Base(p), "size": 4096, "mode": uint32(1<<31 | 0o755), "mtime": time.Now().Format(time.RFC3339), "linkTarget": ""})
+	// The fields are in the order of their keys, as encoding/json writes a map.
+	stat, err := json.Marshal(struct {
+		LinkTarget string `json:"linkTarget"`
+		Mode       uint32 `json:"mode"`
+		Mtime      string `json:"mtime"`
+		Name       string `json:"name"`
+		Size       int    `json:"size"`
+	}{Mode: 1<<31 | 0o755, Mtime: time.Now().Format(time.RFC3339), Name: path.Base(p), Size: 4096})
+	if err != nil {
+		writeErr(w, 500, err.Error())
+		return
+	}
 	w.Header().Set("X-Docker-Container-Path-Stat", base64.StdEncoding.EncodeToString(stat))
 	w.WriteHeader(http.StatusOK)
 }

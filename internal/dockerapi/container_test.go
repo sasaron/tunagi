@@ -48,16 +48,20 @@ func call(t *testing.T, method, url string, body io.Reader) (int, string) {
 	return resp.StatusCode, string(out)
 }
 
-func createBodyJSON(extra map[string]any) io.Reader {
+func createBodyJSON(t *testing.T, extra map[string]any) io.Reader {
+	t.Helper()
 	b := map[string]any{"Image": "img", "HostConfig": map[string]any{"NetworkMode": "p_default"}}
 	maps.Copy(b, extra)
-	j, _ := json.Marshal(b)
+	j, err := json.Marshal(b)
+	if err != nil {
+		t.Fatal(err)
+	}
 	return bytes.NewReader(j)
 }
 
 func mustCreate(t *testing.T, ts *httptest.Server, extra map[string]any) string {
 	t.Helper()
-	code, out := call(t, "POST", ts.URL+"/v1.44/containers/create?name=fn", createBodyJSON(extra))
+	code, out := call(t, "POST", ts.URL+"/v1.44/containers/create?name=fn", createBodyJSON(t, extra))
 	if code != 201 {
 		t.Fatalf("create: %d %s", code, out)
 	}
@@ -89,7 +93,7 @@ func TestCreateRefusesUnsafeInput(t *testing.T) {
 		"option as image": {"Image": "--help"},
 		"other network":   {"HostConfig": map[string]any{"NetworkMode": "other_default"}},
 	} {
-		if code, out := call(t, "POST", ts.URL+"/containers/create", createBodyJSON(extra)); code < 400 {
+		if code, out := call(t, "POST", ts.URL+"/containers/create", createBodyJSON(t, extra)); code < 400 {
 			t.Errorf("%s: create returned %d %s", name, code, out)
 		}
 	}
@@ -160,5 +164,12 @@ func TestStopWithoutLimitUsesDefault(t *testing.T) {
 	}
 	if _, out := call(t, "GET", ts.URL+"/containers/"+id+"/json", nil); !strings.Contains(out, `"Status":"exited"`) {
 		t.Fatalf("inspect after stop = %s", out)
+	}
+}
+
+func TestInspectUnknownContainerIsNotFound(t *testing.T) {
+	ts, _ := fake(t)
+	if code, out := call(t, "GET", ts.URL+"/containers/nope/json", nil); code != 404 {
+		t.Fatalf("inspect: %d %s", code, out)
 	}
 }

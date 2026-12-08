@@ -16,7 +16,7 @@ import (
 // networkRoutes follow moby's router/network.
 func (s *server) networkRoutes() []route {
 	return []route{
-		{"GET /networks/{name}", func(w http.ResponseWriter, r *http.Request) { s.networkInspect(w, r.PathValue("name")) }},
+		{"GET /networks/{name}", func(w http.ResponseWriter, r *http.Request) { s.networkInspect(w, r, r.PathValue("name")) }},
 		{"POST /networks/{name}/connect", func(w http.ResponseWriter, r *http.Request) { s.networkConnect(w, r, r.PathValue("name")) }},
 	}
 }
@@ -37,17 +37,17 @@ func (s *server) searchDomain(ctx context.Context, name string) (string, bool) {
 	return "", false
 }
 
-func (s *server) ownNetwork(name string) bool {
-	_, ok := s.searchDomain(context.Background(), name)
+func (s *server) ownNetwork(ctx context.Context, name string) bool {
+	_, ok := s.searchDomain(ctx, name)
 	return ok
 }
 
-func (s *server) networkInspect(w http.ResponseWriter, name string) {
-	if !s.ownNetwork(name) {
+func (s *server) networkInspect(w http.ResponseWriter, r *http.Request, name string) {
+	if !s.ownNetwork(r.Context(), name) {
 		writeErr(w, 404, "network "+name+" not found")
 		return
 	}
-	list, err := appleList(context.Background())
+	list, err := appleList(r.Context())
 	if err != nil {
 		writeErr(w, 500, err.Error())
 		return
@@ -87,7 +87,9 @@ func (s *server) networkInspect(w http.ResponseWriter, name string) {
 }
 
 func (s *server) networkConnect(w http.ResponseWriter, r *http.Request, name string) {
-	var b struct{ Container string }
+	var b struct {
+		Container string `json:"Container"`
+	}
 	if err := json.NewDecoder(r.Body).Decode(&b); err != nil {
 		writeErr(w, 400, err.Error())
 		return
@@ -97,7 +99,7 @@ func (s *server) networkConnect(w http.ResponseWriter, r *http.Request, name str
 		writeErr(w, 404, "No such container: "+b.Container)
 		return
 	}
-	if !s.ownNetwork(name) {
+	if !s.ownNetwork(r.Context(), name) {
 		writeErr(w, 403, fmt.Sprintf("network %s does not belong to project %s", name, s.project))
 		return
 	}

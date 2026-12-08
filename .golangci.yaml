@@ -24,6 +24,19 @@ linters:
     - spancheck
     - nolintlint
     - cyclop
+    # The linters above are those of sasaron/gobworker, without depguard.
+    # The ones below are for what tunagi is and gobworker is not.
+    #
+    # It starts subprocesses, which Ctrl-C and a client that hangs up must stop.
+    - contextcheck
+    # It speaks the wire formats of other programs: the Docker API and the container CLI's JSON.
+    - musttag
+    - errchkjson
+    - canonicalheader
+    # It is a command: output goes to the command's writer, which tests capture, and
+    # `go install ...@latest` refuses a go.mod with a replace directive.
+    - forbidigo
+    - gomoddirectives
   settings:
     sloglint:
       static-msg: true
@@ -66,6 +79,16 @@ linters:
       require-specific: true
     cyclop:
       max-complexity: 15
+    forbidigo:
+      analyze-types: true
+      forbid:
+        - pattern: ^fmt\.Print(f|ln)?$
+          msg: write to the command's writer, which tests capture
+        - pattern: ^print(ln)?$
+        - pattern: ^os\.Exit$
+          msg: return an error; only cmd/tunagi exits
+        - pattern: ^log\.(Fatal|Panic)(f|ln)?$
+          msg: return an error
 
 formatters:
   enable:
