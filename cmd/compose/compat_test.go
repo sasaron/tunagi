@@ -21,8 +21,9 @@ func tunagi(t *testing.T, args ...string) string {
 	return out.String()
 }
 
-func inContainer(name, script string) bool {
-	return exec.Command("container", "exec", name, "sh", "-c", script).Run() == nil
+func inContainer(t *testing.T, name, script string) bool {
+	t.Helper()
+	return exec.CommandContext(t.Context(), "container", "exec", name, "sh", "-c", script).Run() == nil //nolint:gosec // G204: the tests below pass fixed names and scripts
 }
 
 func TestCompatNetworks(t *testing.T) {
@@ -52,14 +53,14 @@ func TestCompatNetworks(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := inContainer(tt.container, tt.script); got != tt.want {
+			if got := inContainer(t, tt.container, tt.script); got != tt.want {
 				t.Fatalf("%s: %q succeeded = %v, want %v", tt.container, tt.script, got, tt.want)
 			}
 		})
 	}
 
 	ip := func(name string) string {
-		out, err := exec.Command("container", "exec", name, "sh", "-c", "nslookup api | grep -m1 'Address: 192' | cut -d' ' -f2").Output()
+		out, err := exec.CommandContext(t.Context(), "container", "exec", name, "sh", "-c", "nslookup api | grep -m1 'Address: 192' | cut -d' ' -f2").Output() //nolint:gosec // G204: the callers below pass fixed names
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -83,7 +84,7 @@ func TestCompatLifecycle(t *testing.T) {
 	tunagi(t, "--project-directory", dir, "up", "-d")
 	t.Cleanup(func() { tunagi(t, "--project-directory", dir, "down", "-v") })
 
-	if out, err := getEventually("http://127.0.0.1:18081/", 15*time.Second); !bytes.Contains(out, []byte("hello-from-bind")) {
+	if out, err := getEventually(t, "http://127.0.0.1:18081/", 15*time.Second); !bytes.Contains(out, []byte("hello-from-bind")) {
 		t.Fatalf("published port served %q, err %v", out, err)
 	}
 	if again := tunagi(t, "--project-directory", dir, "up", "-d"); bytes.Contains([]byte(again), []byte("Building")) || bytes.Contains([]byte(again), []byte("Recreating")) {
@@ -91,7 +92,7 @@ func TestCompatLifecycle(t *testing.T) {
 	}
 	tunagi(t, "--project-directory", dir, "down")
 	tunagi(t, "--project-directory", dir, "up", "-d")
-	if !inContainer("lifecycle-store-1", `test "$(wc -l < /data/boots)" -ge 2`) {
+	if !inContainer(t, "lifecycle-store-1", `test "$(wc -l < /data/boots)" -ge 2`) {
 		t.Fatal("volume data did not survive down and up")
 	}
 }
@@ -107,7 +108,7 @@ func TestCompatHealth(t *testing.T) {
 		t.Fatalf("db was not reported healthy before app started:\n%s", out)
 	}
 	if !eventually(15*time.Second, func() bool {
-		return inContainer("health-app-1", "test \"$(wget -qO- http://localhost:8080/)\" = ok")
+		return inContainer(t, "health-app-1", "test \"$(wget -qO- http://localhost:8080/)\" = ok")
 	}) {
 		t.Fatal("app could not reach the healthy db by name")
 	}
@@ -123,7 +124,7 @@ func TestCompatVolumes(t *testing.T) {
 	tunagi(t, "--project-directory", dir, "up", "-d")
 	t.Cleanup(func() { tunagi(t, "--project-directory", dir, "down", "-v") })
 
-	checks := map[string]string{
+	checks := map[string]string{ //nolint:gosec // G101: s3cr3t is the made-up token set above
 		"shared volume between services": `test "$(cat /shared/note)" = written`,
 		"config from file":               `test "$(cat /app_conf)" = from-file`,
 		"config from content":            `test "$(cat /etc/inline.conf)" = inline-content`,
@@ -132,26 +133,27 @@ func TestCompatVolumes(t *testing.T) {
 	for name, script := range checks {
 		t.Run(name, func(t *testing.T) {
 			for range 10 {
-				if inContainer("volumes-reader-1", script) {
+				if inContainer(t, "volumes-reader-1", script) {
 					return
 				}
-				exec.Command("sleep", "0.5").Run()
+				time.Sleep(500 * time.Millisecond)
 			}
 			t.Fatalf("%q failed in volumes-reader-1", script)
 		})
 	}
 	for _, w := range []string{"volumes-worker-1", "volumes-worker-2"} {
-		if !inContainer(w, `test "$(cat /cache/owner)" = "$(hostname)"`) {
+		if !inContainer(t, w, `test "$(cat /cache/owner)" = "$(hostname)"`) {
 			t.Fatalf("%s does not have its own anonymous volume", w)
 		}
 	}
 }
 
 // up -d returns before the server in the container listens, as in docker compose.
-func getEventually(url string, timeout time.Duration) ([]byte, error) {
+func getEventually(t *testing.T, url string, timeout time.Duration) ([]byte, error) {
+	t.Helper()
 	deadline := time.Now().Add(timeout)
 	for {
-		out, err := exec.Command("curl", "-sf", "-m", "5", url).Output()
+		out, err := exec.CommandContext(t.Context(), "curl", "-sf", "-m", "5", url).Output() //nolint:gosec // G204: the tests pass fixed URLs
 		if err == nil || time.Now().After(deadline) {
 			return out, err
 		}

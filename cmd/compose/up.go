@@ -46,13 +46,14 @@ func runUp(cmd *cobra.Command, g *globalFlags, services []string, u upFlags) err
 		return err
 	}
 	for _, i := range validator.NotImplemented(p) {
-		fmt.Fprintln(cmd.ErrOrStderr(), i)
+		say(cmd.ErrOrStderr(), "%v\n", i)
 	}
 	e := newService(cmd)
 	if u.dryRun {
 		return printPlan(cmd, e, p, s.Settings, u.UpOptions)
 	}
-	if err := requireDNS(ctx, s.Domain); err != nil {
+	err = requireDNS(ctx, s.Domain)
+	if err != nil {
 		return err
 	}
 	containers, err := e.Up(ctx, p, s.Settings, u.UpOptions)
@@ -115,7 +116,7 @@ func printUnpublished(cmd *cobra.Command, p *types.Project, domain string, proxy
 			nets = append(nets, dns.FQDN(name, dns.NetworkDomain(net, p.Name, domain))+":"+targets[0])
 		}
 		slices.Sort(nets)
-		fmt.Fprintf(cmd.ErrOrStderr(), "%s: ports %s are not published in worktree mode; use %s or %s\n",
+		say(cmd.ErrOrStderr(), "%s: ports %s are not published in worktree mode; use %s or %s\n",
 			name, strings.Join(targets, ", "), dns.ServiceURL(name, p.Name, proxyPort), strings.Join(nets, ", "))
 	}
 }

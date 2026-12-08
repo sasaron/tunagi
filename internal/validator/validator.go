@@ -1,3 +1,4 @@
+// Package validator reports the compose attributes that can't be reproduced or are not implemented.
 package validator
 
 import (

@@ -58,12 +58,12 @@ func (p *Plan) add(op Operation) {
 	p.Operations = append(p.Operations, op)
 }
 
-func (p Plan) only(types ...OperationType) Plan {
+func (p Plan) only(keep ...OperationType) Plan {
 	var out Plan
-	for _, op := range p.Operations {
-		for _, t := range types {
-			if op.Type == t {
-				out.add(op)
+	for i := range p.Operations {
+		for _, t := range keep {
+			if p.Operations[i].Type == t {
+				out.add(p.Operations[i])
 			}
 		}
 	}
@@ -73,7 +73,8 @@ func (p Plan) only(types ...OperationType) Plan {
 // API returns the plan as the public type.
 func (p Plan) API() api.Plan {
 	out := api.Plan{Warnings: p.Warnings}
-	for _, op := range p.Operations {
+	for i := range p.Operations {
+		op := &p.Operations[i]
 		out.Operations = append(out.Operations, api.Operation{Type: op.Type.String(), Target: op.Target, Reason: op.Reason})
 	}
 	return out

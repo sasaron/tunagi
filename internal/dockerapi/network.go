@@ -88,7 +88,10 @@ func (s *server) networkInspect(w http.ResponseWriter, name string) {
 
 func (s *server) networkConnect(w http.ResponseWriter, r *http.Request, name string) {
 	var b struct{ Container string }
-	json.NewDecoder(r.Body).Decode(&b)
+	if err := json.NewDecoder(r.Body).Decode(&b); err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
 	rec := s.find(b.Container)
 	if rec == nil {
 		writeErr(w, 404, "No such container: "+b.Container)
@@ -107,5 +110,5 @@ func (s *server) networkConnect(w http.ResponseWriter, r *http.Request, name str
 	if !slices.Contains(rec.Networks, name) {
 		rec.Networks = append(rec.Networks, name)
 	}
-	w.WriteHeader(200)
+	w.WriteHeader(http.StatusOK)
 }

@@ -17,7 +17,7 @@ func files(t *testing.T, m map[string]string) string {
 	}
 	dir := t.TempDir()
 	for name, body := range m {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -32,13 +32,13 @@ func unset(t *testing.T, key string) {
 	}
 }
 
-func env(t *testing.T, o Options, service, key string) string {
+func webEnv(t *testing.T, o Options, key string) string {
 	t.Helper()
 	p, err := Load(context.Background(), o)
 	if err != nil {
 		t.Fatal(err)
 	}
-	v := p.Services[service].Environment[key]
+	v := p.Services["web"].Environment[key]
 	if v == nil {
 		return ""
 	}
@@ -51,10 +51,10 @@ func TestAuxFileSeesProjectNameFromComposeFile(t *testing.T) {
 		auxFileNames[0]: "services:\n  web:\n    environment:\n      DOMAIN: ${TUNAGI_DOMAIN}\n      PUBLIC: http://web.${TUNAGI_PUBLIC_HOST}\n",
 	})
 	o := Options{WorkingDir: dir, Domain: "tunagi.internal", ProxyPort: 8080}
-	if got := env(t, o, "web", "DOMAIN"); got != "shop.tunagi.internal" {
+	if got := webEnv(t, o, "DOMAIN"); got != "shop.tunagi.internal" {
 		t.Errorf("DOMAIN = %q", got)
 	}
-	if got := env(t, o, "web", "PUBLIC"); got != "http://web.shop.localhost:8080" {
+	if got := webEnv(t, o, "PUBLIC"); got != "http://web.shop.localhost:8080" {
 		t.Errorf("PUBLIC = %q", got)
 	}
 }
@@ -65,7 +65,7 @@ func TestAuxFileFollowsProjectNameOption(t *testing.T) {
 		auxFileNames[0]: "services:\n  web:\n    environment:\n      DOMAIN: ${TUNAGI_DOMAIN}\n",
 	})
 	o := Options{WorkingDir: dir, ProjectName: "shop-b", Domain: "x.internal"}
-	if got := env(t, o, "web", "DOMAIN"); got != "shop-b.x.internal" {
+	if got := webEnv(t, o, "DOMAIN"); got != "shop-b.x.internal" {
 		t.Errorf("DOMAIN = %q", got)
 	}
 }
@@ -77,10 +77,10 @@ func TestAuxFileMergesAfterOverride(t *testing.T) {
 		auxFileNames[0]:         "services:\n  web:\n    environment:\n      A: aux\n",
 	})
 	o := Options{WorkingDir: dir, Domain: "x.internal"}
-	if got := env(t, o, "web", "A"); got != "aux" {
+	if got := webEnv(t, o, "A"); got != "aux" {
 		t.Errorf("A = %q, want aux", got)
 	}
-	if got := env(t, o, "web", "B"); got != "override" {
+	if got := webEnv(t, o, "B"); got != "override" {
 		t.Errorf("B = %q, want override", got)
 	}
 }
@@ -91,11 +91,11 @@ func TestAuxFileIsNotAddedToExplicitFiles(t *testing.T) {
 		auxFileNames[0]: "services:\n  web:\n    environment:\n      A: aux\n",
 	})
 	o := Options{WorkingDir: dir, ConfigPaths: []string{filepath.Join(dir, "compose.yaml")}}
-	if got := env(t, o, "web", "A"); got != "" {
+	if got := webEnv(t, o, "A"); got != "" {
 		t.Errorf("A = %q, want unset", got)
 	}
 	o.AuxFile = auxFileNames[0]
-	if got := env(t, o, "web", "A"); got != "aux" {
+	if got := webEnv(t, o, "A"); got != "aux" {
 		t.Errorf("with AuxFile, A = %q, want aux", got)
 	}
 }
@@ -106,7 +106,7 @@ func TestVarsReachExplicitFiles(t *testing.T) {
 		"extra.yaml":   "services:\n  web:\n    environment:\n      DOMAIN: ${TUNAGI_DOMAIN}\n",
 	})
 	o := Options{WorkingDir: dir, Domain: "x.internal", ConfigPaths: []string{filepath.Join(dir, "compose.yaml"), filepath.Join(dir, "extra.yaml")}}
-	if got := env(t, o, "web", "DOMAIN"); got != "shop.x.internal" {
+	if got := webEnv(t, o, "DOMAIN"); got != "shop.x.internal" {
 		t.Errorf("DOMAIN = %q", got)
 	}
 }

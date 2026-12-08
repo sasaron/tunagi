@@ -1,3 +1,4 @@
+// Package settings reads config.toml and tunagi.toml.
 package settings
 
 import (
@@ -50,7 +51,7 @@ func Load(userPath, repoPath string) (Settings, error) {
 	if err != nil {
 		return Settings{}, err
 	}
-	s := Settings{Settings: api.Settings{Domain: DefaultDomain, DataDir: dataDir}, ProxyPort: DefaultProxyPort}
+	s := Settings{Domain: DefaultDomain, DataDir: dataDir, ProxyPort: DefaultProxyPort}
 
 	var u userFile
 	if err := decode(userPath, &u); err != nil {

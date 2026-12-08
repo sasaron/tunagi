@@ -1,3 +1,5 @@
+// Package loader loads compose files, helper files and settings for a request from the
+// command line, and checks for attributes that can't be reproduced.
 package loader
 
 import (
@@ -108,8 +110,9 @@ func projectOptions(o Options, vars []string) (*cli.ProjectOptions, error) {
 		cli.WithDotEnv,
 		cli.WithConfigFileEnv,
 		cli.WithDefaultConfigPath,
-		cli.WithEnvFiles(o.EnvFiles...),
-		cli.WithDotEnv,
+		// The directory found above may hold another .env, so both run again, as in docker compose.
+		cli.WithEnvFiles(o.EnvFiles...), //nolint:gocritic // dupOption: see the comment above
+		cli.WithDotEnv,                  //nolint:gocritic // dupOption: see the comment above
 		cli.WithDefaultProfiles(o.Profiles...),
 		cli.WithName(o.ProjectName),
 	)
@@ -148,7 +151,8 @@ func postProcess(p *types.Project, o Options) (*types.Project, error) {
 	if err != nil {
 		return nil, err
 	}
-	for name, s := range p.Services {
+	for name := range p.Services {
+		s := p.Services[name]
 		s.CustomLabels = map[string]string{
 			api.LabelProject:     p.Name,
 			api.LabelService:     name,

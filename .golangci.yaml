@@ -1,0 +1,81 @@
+version: "2"
+
+linters:
+  default: standard
+  enable:
+    - errorlint
+    - exhaustive
+    - bodyclose
+    - noctx
+    - nilerr
+    - containedctx
+    - gosec
+    - misspell
+    - modernize
+    - gocritic
+    - unparam
+    - unconvert
+    - predeclared
+    - wastedassign
+    - sloglint
+    - thelper
+    - usestdlibvars
+    - durationcheck
+    - spancheck
+    - nolintlint
+    - cyclop
+  settings:
+    sloglint:
+      static-msg: true
+      key-naming-case: snake
+      context: scope
+      no-global: all
+      msg-style: lowercased
+    errcheck:
+      check-type-assertions: true
+    staticcheck:
+      checks:
+        - all
+    govet:
+      enable-all: true
+      disable:
+        - fieldalignment
+    gocritic:
+      enabled-tags:
+        - diagnostic
+        - style
+        - performance
+        - experimental
+        - opinionated
+      disabled-checks:
+        - hugeParam
+        - unnamedResult
+    spancheck:
+      checks:
+        - end
+        - record-error
+        - set-status
+    exhaustive:
+      check:
+        - switch
+        - mapliteral
+    misspell:
+      locale: US
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+    cyclop:
+      max-complexity: 15
+
+formatters:
+  enable:
+    - gofumpt
+    - goimports
+  settings:
+    gofumpt:
+      extra:
+        group-params: true
+        clothe-returns: true
+    goimports:
+      local-prefixes:
+        - github.com/sasaron/tunagi

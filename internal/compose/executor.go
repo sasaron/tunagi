@@ -14,10 +14,10 @@ import (
 
 func (e Service) execute(ctx context.Context, plan Plan, dataDir string) error {
 	for _, w := range plan.Warnings {
-		fmt.Fprintf(e.Err, "warning: %s\n", w)
+		e.status("warning: %s\n", w)
 	}
-	for _, op := range plan.Operations {
-		if err := e.apply(ctx, op, dataDir); err != nil {
+	for i := range plan.Operations {
+		if err := e.apply(ctx, plan.Operations[i], dataDir); err != nil {
 			return err
 		}
 	}
@@ -39,7 +39,7 @@ func (e Service) apply(ctx context.Context, op Operation, dataDir string) error 
 	case WaitHealthy:
 		return e.waitHealthy(ctx, op.Target, op.HealthCheck)
 	case KeepContainer:
-		fmt.Fprintf(e.Err, "Container %s Running\n", op.Target)
+		e.status("Container %s Running\n", op.Target)
 		return nil
 	case StartContainer:
 		return e.announce(ctx, "Container", op.Target, "Starting", Command{"container", "start", op.Target})
@@ -49,7 +49,7 @@ func (e Service) apply(ctx context.Context, op Operation, dataDir string) error 
 		}
 		return e.create(ctx, op.Container)
 	case CreateContainer:
-		fmt.Fprintf(e.Err, "Container %s Creating\n", op.Target)
+		e.status("Container %s Creating\n", op.Target)
 		return e.create(ctx, op.Container)
 	case RunOnce:
 		return e.runOnce(ctx, op)
@@ -62,7 +62,7 @@ func deleteContainer(name string) Command {
 }
 
 func (e Service) announce(ctx context.Context, kind, name, action string, cmd Command) error {
-	fmt.Fprintf(e.Err, "%s %s %s\n", kind, name, action)
+	e.status("%s %s %s\n", kind, name, action)
 	return e.run(ctx, cmd)
 }
 
@@ -72,7 +72,7 @@ func (e Service) buildImage(ctx context.Context, op Operation, dataDir string) e
 		return err
 	}
 	defer unlock()
-	fmt.Fprintf(e.Err, "Building %s\n", op.Target)
+	e.status("Building %s\n", op.Target)
 	if err := e.Client.Runner.Run(ctx, op.Command, nil, e.Err, e.Err); err != nil {
 		return fmt.Errorf("build %s: %w", op.Target, err)
 	}
@@ -81,7 +81,8 @@ func (e Service) buildImage(ctx context.Context, op Operation, dataDir string) e
 
 func writeFiles(d Desired, projectName string) error {
 	for _, dir := range d.Dirs {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
+		// The directory is mounted into containers, whose processes run as users of their own.
+		if err := os.MkdirAll(dir, 0o755); err != nil { //nolint:gosec // G301: see the comment above
 			return err
 		}
 		if err := volume.AddOwner(dir, projectName); err != nil {
@@ -103,7 +104,7 @@ func (e Service) create(ctx context.Context, c Container) error {
 	if c.LoopbackPort == "" {
 		return e.run(ctx, c.Run)
 	}
-	port, err := freeLoopbackPort()
+	port, err := freeLoopbackPort(ctx)
 	if err != nil {
 		return err
 	}
@@ -116,7 +117,7 @@ func (e Service) runOnce(ctx context.Context, op Operation) error {
 			return err
 		}
 	} else {
-		fmt.Fprintf(e.Err, "Container %s Creating\n", op.Target)
+		e.status("Container %s Creating\n", op.Target)
 	}
 	out, errOut := prefixWriter(e.Out, op.Target), prefixWriter(e.Err, op.Target)
 	err := e.Client.Runner.Run(ctx, op.Container.Run, nil, out, errOut)
@@ -124,15 +125,19 @@ func (e Service) runOnce(ctx context.Context, op Operation) error {
 	if err != nil {
 		return fmt.Errorf("service %s did not complete successfully: %w", op.Container.Service, err)
 	}
-	fmt.Fprintf(e.Err, "Container %s Exited\n", op.Target)
+	e.status("Container %s Exited\n", op.Target)
 	return nil
 }
 
-func freeLoopbackPort() (int, error) {
-	l, err := net.Listen("tcp", "127.0.0.1:0")
+func freeLoopbackPort(ctx context.Context) (int, error) {
+	l, err := (&net.ListenConfig{}).Listen(ctx, "tcp", "127.0.0.1:0")
 	if err != nil {
 		return 0, err
 	}
-	defer l.Close()
-	return l.Addr().(*net.TCPAddr).Port, nil
+	defer func() { _ = l.Close() }()
+	addr, ok := l.Addr().(*net.TCPAddr)
+	if !ok {
+		return 0, fmt.Errorf("listener address %s is not TCP", l.Addr())
+	}
+	return addr.Port, nil
 }

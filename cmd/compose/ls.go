@@ -2,7 +2,6 @@ package compose
 
 import (
 	"context"
-	"fmt"
 	"slices"
 	"strings"
 	"text/tabwriter"
@@ -19,7 +18,7 @@ type projectSummary struct {
 	total      int
 }
 
-func projects(ctx context.Context, cmd *cobra.Command) ([]projectSummary, error) {
+func projects(ctx context.Context) ([]projectSummary, error) {
 	containers, err := newClient().Containers(ctx)
 	if err != nil {
 		return nil, err
@@ -53,14 +52,14 @@ func lsCommand() *cobra.Command {
 		Use:   "ls",
 		Short: "List projects that have containers",
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			list, err := projects(cmd.Context(), cmd)
+			list, err := projects(cmd.Context())
 			if err != nil {
 				return err
 			}
 			w := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 4, 3, ' ', 0)
-			fmt.Fprintln(w, "NAME\tSTATUS\tWORKING DIR")
+			say(w, "NAME\tSTATUS\tWORKING DIR\n")
 			for _, p := range list {
-				fmt.Fprintf(w, "%s\trunning(%d/%d)\t%s\n", p.name, p.running, p.total, p.workingDir)
+				say(w, "%s\trunning(%d/%d)\t%s\n", p.name, p.running, p.total, p.workingDir)
 			}
 			return w.Flush()
 		},

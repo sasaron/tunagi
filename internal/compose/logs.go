@@ -38,16 +38,14 @@ func (e Service) FollowLogs(ctx context.Context, names []string, o api.LogOption
 			cmd = append(cmd, "-n", strconv.Itoa(o.Tail))
 		}
 		cmd = append(cmd, name)
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			out, errOut := prefixWriter(e.Out, name), prefixWriter(e.Err, name)
 			err := e.Client.Runner.Run(ctx, cmd, nil, out, errOut)
 			flush(out, errOut)
 			if err != nil && ctx.Err() == nil {
 				errs[i] = fmt.Errorf("logs %s: %w", name, err)
 			}
-		}()
+		})
 	}
 	wg.Wait()
 	return errors.Join(errs...)
@@ -89,7 +87,7 @@ func (l *linePrefixer) Write(b []byte) (int, error) {
 func flush(writers ...*linePrefixer) {
 	for _, l := range writers {
 		if len(l.buf) > 0 {
-			l.emit(l.buf)
+			_ = l.emit(l.buf)
 			l.buf = nil
 		}
 	}

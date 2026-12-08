@@ -2,8 +2,11 @@ package compose
 
 import (
 	"bytes"
+	"context"
 	"encoding/xml"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -29,7 +32,7 @@ func plistPath() (string, error) {
 
 func plistString(s string) string {
 	var b bytes.Buffer
-	xml.EscapeText(&b, []byte(s))
+	_ = xml.EscapeText(&b, []byte(s)) // a bytes.Buffer does not fail a write
 	return "<string>" + b.String() + "</string>"
 }
 
@@ -50,8 +53,8 @@ func plist(exe, path, logFile string) string {
 `
 }
 
-func launchctl(args ...string) error {
-	out, err := exec.Command("launchctl", args...).CombinedOutput()
+func launchctl(ctx context.Context, args ...string) error {
+	out, err := exec.CommandContext(ctx, "launchctl", args...).CombinedOutput() //nolint:gosec // G204: every caller passes arguments this package builds
 	if err != nil {
 		return fmt.Errorf("launchctl %s: %w: %s", strings.Join(args, " "), err, strings.TrimSpace(string(out)))
 	}
@@ -71,11 +74,13 @@ func uninstallProxy(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
-	if _, err := os.Stat(path); err != nil {
+	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
 		return nil
+	} else if err != nil {
+		return err
 	}
-	_ = launchctl("bootout", "gui/"+strconv.Itoa(os.Getuid())+"/"+launchdLabel)
-	fmt.Fprintf(cmd.OutOrStdout(), "Removed %s\n", path)
+	_ = launchctl(cmd.Context(), "bootout", "gui/"+strconv.Itoa(os.Getuid())+"/"+launchdLabel)
+	say(cmd.OutOrStdout(), "Removed %s\n", path)
 	return os.Remove(path)
 }
 
@@ -104,7 +109,7 @@ func serveProxy(cmd *cobra.Command) error {
 		return err
 	}
 	client := container.Client{Runner: container.Exec{}}
-	fmt.Fprintf(cmd.ErrOrStderr(), "Listening on http://*.localhost:%d\n", s.ProxyPort)
+	say(cmd.ErrOrStderr(), "Listening on http://*.localhost:%d\n", s.ProxyPort)
 	return proxy.Listen(cmd.Context(), s.ProxyPort, &proxy.Server{List: client.Containers})
 }
 
@@ -133,16 +138,18 @@ func installProxy(cmd *cobra.Command) error {
 	if err := writeFile(path, plist(exe, envPath, logFile)); err != nil {
 		return err
 	}
-	if err := launchctl("bootstrap", "gui/"+strconv.Itoa(os.Getuid()), path); err != nil {
+	if err := launchctl(cmd.Context(), "bootstrap", "gui/"+strconv.Itoa(os.Getuid()), path); err != nil {
 		return err
 	}
-	fmt.Fprintf(cmd.OutOrStdout(), "Installed %s (log: %s)\n", path, logFile)
+	say(cmd.OutOrStdout(), "Installed %s (log: %s)\n", path, logFile)
 	return nil
 }
 
+// writeFile writes a launchd user agent. It holds no secret, and 0755 and 0644 are the usual
+// modes of ~/Library/LaunchAgents and the agents in it.
 func writeFile(path, content string) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil { //nolint:gosec // G301: see the comment on writeFile
 		return err
 	}
-	return os.WriteFile(path, []byte(content), 0o644)
+	return os.WriteFile(path, []byte(content), 0o644) //nolint:gosec // G306: see the comment on writeFile
 }

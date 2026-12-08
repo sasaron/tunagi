@@ -2,7 +2,6 @@ package compose
 
 import (
 	"context"
-	"fmt"
 )
 
 func (e Service) StopServices(ctx context.Context, projectName string, services []string) error {
@@ -13,7 +12,7 @@ func (e Service) StopServices(ctx context.Context, projectName string, services 
 	cmd := Command{"container", "stop"}
 	for _, c := range containers {
 		if c.Running() {
-			fmt.Fprintf(e.Err, "Container %s Stopping\n", c.ID)
+			e.status("Container %s Stopping\n", c.ID)
 			cmd = append(cmd, c.ID)
 		}
 	}

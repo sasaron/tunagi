@@ -41,8 +41,8 @@ func change(ctx context.Context, l Lister, domain string, sudo Sudo, want bool, 
 
 func Command(in io.Reader, out, errOut io.Writer) Sudo {
 	return func(ctx context.Context, args ...string) error {
-		fmt.Fprintf(errOut, "Running: sudo %s\n", strings.Join(args, " "))
-		c := exec.CommandContext(ctx, "sudo", args...)
+		_, _ = fmt.Fprintf(errOut, "Running: sudo %s\n", strings.Join(args, " "))
+		c := exec.CommandContext(ctx, "sudo", args...) //nolint:gosec // G204: running its arguments under sudo is what Command returns a function for
 		c.Stdin, c.Stdout, c.Stderr = in, out, errOut
 		return c.Run()
 	}

@@ -18,7 +18,7 @@ func (e Service) Pull(ctx context.Context, p *types.Project, services []string) 
 			continue
 		}
 		seen[svc.Image] = true
-		fmt.Fprintf(e.Err, "Pulling %s\n", svc.Image)
+		e.status("Pulling %s\n", svc.Image)
 		if err := e.Client.Runner.Run(ctx, Command{"container", "image", "pull", "--progress", "none", svc.Image}, nil, io.Discard, e.Err); err != nil {
 			return fmt.Errorf("pull %s: %w", svc.Image, err)
 		}

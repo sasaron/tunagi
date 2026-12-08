@@ -1,3 +1,4 @@
+// Package paths gives the data and config paths.
 package paths
 
 import (

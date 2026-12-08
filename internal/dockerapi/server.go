@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -51,8 +52,10 @@ type Config struct {
 
 // New returns the API handler for one project.
 func New(c Config) http.Handler {
-	s := &server{project: c.Project, domain: c.Domain, data: c.StagingDir,
-		client: container.Client{Runner: container.Exec{}}, records: map[string]*record{}, mux: http.NewServeMux()}
+	s := &server{
+		project: c.Project, domain: c.Domain, data: c.StagingDir,
+		client: container.Client{Runner: container.Exec{}}, records: map[string]*record{}, mux: http.NewServeMux(),
+	}
 	for _, r := range s.routes() {
 		s.mux.HandleFunc(r.pattern, r.handler)
 	}
@@ -60,7 +63,7 @@ func New(c Config) http.Handler {
 	return s
 }
 
-var versionPrefix = regexp.MustCompile(`^/v[0-9]+\.[0-9]+`)
+var versionPrefix = regexp.MustCompile(`^/v\d+\.\d+`)
 
 type statusWriter struct {
 	http.ResponseWriter
@@ -81,7 +84,7 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	path := r.URL.Path
 	r.URL.Path = versionPrefix.ReplaceAllString(path, "")
 	s.mux.ServeHTTP(sw, r)
-	log.Printf("REQ %s %s?%s -> %d (%s)", r.Method, path, r.URL.RawQuery, sw.status, time.Since(start).Round(time.Millisecond))
+	log.Printf("REQ %s -> %d (%s)", strconv.Quote(r.Method+" "+path+"?"+r.URL.RawQuery), sw.status, time.Since(start).Round(time.Millisecond))
 }
 
 // route is one endpoint, as in moby's daemon/server/router packages.
@@ -95,41 +98,42 @@ func (s *server) routes() []route {
 }
 
 func notImplemented(w http.ResponseWriter, m, p string) {
-	log.Printf("UNIMPLEMENTED %s %s", m, p)
+	log.Printf("UNIMPLEMENTED %s %s", strconv.Quote(m), strconv.Quote(p))
 	writeErr(w, 501, fmt.Sprintf("tunagi: %s %s is not implemented", m, p))
 }
 
 func writeJSON(w http.ResponseWriter, code int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(code)
-	json.NewEncoder(w).Encode(v)
+	_ = json.NewEncoder(w).Encode(v)
 }
 
 func writeErr(w http.ResponseWriter, code int, msg string) {
-	log.Printf("ERR %d %s", code, msg)
+	log.Printf("ERR %d %s", code, strconv.Quote(msg))
 	writeJSON(w, code, map[string]string{"message": msg})
 }
 
 func ctr(ctx context.Context, args ...string) ([]byte, error) {
 	start := time.Now()
-	cmd := exec.CommandContext(ctx, "container", args...)
+	cmd := exec.CommandContext(ctx, "container", args...) //nolint:gosec // G204: running the container CLI is what this package does; the arguments go as argv, not through a shell
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
-	log.Printf("CLI container %s (%s) err=%v", strings.Join(redact(args), " "), time.Since(start).Round(time.Millisecond), err)
+	log.Printf("CLI container %s (%s) err=%v", strconv.Quote(strings.Join(redact(args), " ")), time.Since(start).Round(time.Millisecond), err)
 	if err != nil {
 		return out, fmt.Errorf("container %s: %w: %s", args[0], err, strings.TrimSpace(stderr.String()))
 	}
 	return out, nil
 }
 
-// Serving reports whether an API answers on socket.
-func Serving(socket string) bool {
-	c, err := net.DialTimeout("unix", socket, time.Second)
+// Serving reports whether an API answers on socket. It asks even when ctx is canceled,
+// because callers remove the socket when the answer is no.
+func Serving(ctx context.Context, socket string) bool {
+	c, err := (&net.Dialer{Timeout: time.Second}).DialContext(context.WithoutCancel(ctx), "unix", socket)
 	if err != nil {
 		return false
 	}
-	c.Close()
+	_ = c.Close()
 	return true
 }
 

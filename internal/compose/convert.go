@@ -55,14 +55,14 @@ func run(p *types.Project, s api.Settings, svc types.ServiceConfig, o runOptions
 		args,
 	)
 	labels := containerLabels(svc, o.number, proxyTarget)
-	hash := configHash(p, s, svc, name, o.oneshot, labels, cmd)
-	labels[api.LabelConfigHash] = hash
+	sum := configHash(p, s, svc, name, o.oneshot, labels, cmd)
+	labels[api.LabelConfigHash] = sum
 	return Container{
 		Service:      svc.Name,
 		Image:        image(p, svc),
 		Name:         name,
 		Oneshot:      o.oneshot,
-		Hash:         hash,
+		Hash:         sum,
 		LoopbackPort: loopbackPort,
 		Aliases:      aliases,
 		Run:          runCommand(name, o, labels, cmd),
@@ -98,19 +98,20 @@ func networkArgs(p *types.Project, svc types.ServiceConfig, o runOptions, domain
 	byNetwork := map[string][]string{}
 	for _, key := range networkOrder(p, svc) {
 		name := networkName(p.Networks[key])
-		spec := name
+		var spec strings.Builder
+		spec.WriteString(name)
 		for _, a := range containerNames(svc, key, o) {
 			fqdn := dns.FQDN(a, domains[key])
 			if slices.Contains(byNetwork[name], fqdn) {
 				continue
 			}
 			byNetwork[name] = append(byNetwork[name], fqdn)
-			spec += ",alias=" + fqdn
+			spec.WriteString(",alias=" + fqdn)
 		}
 		if n := len(byNetwork[name]); n > dns.MaxAliasesPerNetwork {
 			return nil, nil, fmt.Errorf("service %s has %d names on network %s; Apple container allows %d per network", svc.Name, n, key, dns.MaxAliasesPerNetwork)
 		}
-		cmd = append(cmd, "--network", spec)
+		cmd = append(cmd, "--network", spec.String())
 	}
 	return cmd, byNetwork, nil
 }
@@ -398,9 +399,7 @@ func convertOneoff(p *types.Project, s api.Settings, service string, existing Ne
 	}
 	svc.StdinOpen, svc.Tty = o.Interactive, o.Interactive
 	labels := map[string]string{}
-	for k, v := range svc.CustomLabels {
-		labels[k] = v
-	}
+	maps.Copy(labels, svc.CustomLabels)
 	labels[api.LabelOneoff] = "True"
 	svc.CustomLabels = labels
 	return run(p, s, svc, runOptions{number: 1, oneshot: true, oneoff: o.Name, remove: o.Remove}, networkDomains(p, s.Domain, existing))

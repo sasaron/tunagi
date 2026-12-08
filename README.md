@@ -150,6 +150,7 @@ _, err = svc.Up(ctx, p, s, api.UpOptions{})
 
 ```sh
 go test ./...
+golangci-lint run                        # the linters and formatters in .golangci.yaml
 TUNAGI_PARITY=1 go test ./cmd/compose/   # compare `config` with docker compose
 TUNAGI_COMPAT=1 go test ./cmd/compose/   # run fixtures on Apple container
 ```

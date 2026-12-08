@@ -16,7 +16,7 @@ func TestServeForwardsKeepingHost(t *testing.T) {
 	var gotHost string
 	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotHost = r.Host
-		io.WriteString(w, "hello")
+		_, _ = io.WriteString(w, "hello")
 	}))
 	defer backend.Close()
 	u, _ := url.Parse(backend.URL)
@@ -28,7 +28,7 @@ func TestServeForwardsKeepingHost(t *testing.T) {
 			}},
 		}, nil
 	}}
-	req := httptest.NewRequest("GET", "http://web.shop.localhost:8080/", nil)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "http://web.shop.localhost:8080/", http.NoBody)
 	rec := httptest.NewRecorder()
 	s.ServeHTTP(rec, req)
 	if rec.Code != 200 || rec.Body.String() != "hello" || gotHost != "web.shop.localhost:8080" {
@@ -36,12 +36,12 @@ func TestServeForwardsKeepingHost(t *testing.T) {
 	}
 
 	rec = httptest.NewRecorder()
-	s.ServeHTTP(rec, httptest.NewRequest("GET", "http://api.shop.localhost:8080/", nil))
+	s.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "http://api.shop.localhost:8080/", http.NoBody))
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("unknown service: code %d", rec.Code)
 	}
 	rec = httptest.NewRecorder()
-	s.ServeHTTP(rec, httptest.NewRequest("GET", "http://evil.example.com/", nil))
+	s.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "http://evil.example.com/", http.NoBody))
 	if rec.Code != http.StatusMisdirectedRequest {
 		t.Fatalf("foreign host: code %d", rec.Code)
 	}

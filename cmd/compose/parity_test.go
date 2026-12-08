@@ -19,7 +19,9 @@ func TestConfigMatchesDockerCompose(t *testing.T) {
 	}
 	for _, key := range []string{"COMPOSE_FILE", "COMPOSE_PROJECT_NAME", "COMPOSE_PROFILES"} {
 		t.Setenv(key, "")
-		os.Unsetenv(key)
+		if err := os.Unsetenv(key); err != nil {
+			t.Fatal(err)
+		}
 	}
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	dirs, err := filepath.Glob("../plan/testdata/*")
@@ -28,7 +30,7 @@ func TestConfigMatchesDockerCompose(t *testing.T) {
 	}
 	for _, dir := range dirs {
 		t.Run(filepath.Base(dir), func(t *testing.T) {
-			docker := exec.Command("docker", "compose", "--project-directory", dir, "config", "--format", "json")
+			docker := exec.CommandContext(t.Context(), "docker", "compose", "--project-directory", dir, "config", "--format", "json") //nolint:gosec // G204: dir comes from the testdata glob above
 			if _, err := os.Stat(filepath.Join(dir, "compose.tunagi.yaml")); err == nil {
 				docker.Args = append(docker.Args[:2], "--project-directory", dir,
 					"-f", filepath.Join(dir, "compose.yaml"), "-f", filepath.Join(dir, "compose.tunagi.yaml"),

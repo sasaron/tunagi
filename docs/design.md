@@ -270,4 +270,5 @@ Open questions:
 - `go test ./...`: loading, checks, naming, golden files of the generated `container` commands, and the engine's recreate decisions. The example in `pkg/compose` is compiled but not run
 - `TUNAGI_PARITY=1`: compares `config` for the fixtures with the local docker compose v5.7.0
 - `TUNAGI_COMPAT=1`: on Apple container, checks network isolation and name resolution, ports, bind mounts, builds, volume persistence, healthchecks, shared volumes, configs and secrets
-- Public CI (GitHub-hosted Linux and macOS runners) runs `go vet` and `go test ./...`. The compatibility tests run on a local Mac
+- `golangci-lint run`: the linters and formatters in `.golangci.yaml`, with golangci-lint v2.15.0. A finding is fixed in the code; a `//nolint` names its linter and gives the reason
+- Public CI (GitHub-hosted Linux and macOS runners) runs `go vet` and `go test ./...`, and `golangci-lint run` on Linux. The compatibility tests run on a local Mac

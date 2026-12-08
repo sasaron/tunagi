@@ -47,7 +47,8 @@ func (e Service) converge(ctx context.Context, p *types.Project, s api.Settings,
 	if err != nil {
 		return desired, err
 	}
-	if err := e.execute(ctx, plan.only(BuildImage), s.DataDir); err != nil {
+	err = e.execute(ctx, plan.only(BuildImage), s.DataDir)
+	if err != nil {
 		return desired, err
 	}
 	observed, err = e.collectObservedState(ctx, p.Name, desired.images())

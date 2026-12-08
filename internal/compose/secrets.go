@@ -14,7 +14,7 @@ import (
 
 func objectFiles(p *types.Project, dataDir string) ([]File, error) {
 	var out []File
-	add := func(kind string, name string, o types.FileObjectConfig, mode uint32) error {
+	add := func(kind, name string, o types.FileObjectConfig, mode uint32) error {
 		if o.File != "" || bool(o.External) {
 			return nil
 		}

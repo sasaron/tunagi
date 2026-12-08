@@ -17,10 +17,14 @@ func archive(t *testing.T, headers ...*tar.Header) *bytes.Buffer {
 			t.Fatal(err)
 		}
 		if h.Size > 0 {
-			w.Write(bytes.Repeat([]byte("x"), int(h.Size)))
+			if _, err := w.Write(bytes.Repeat([]byte("x"), int(h.Size))); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
-	w.Close()
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
 	return &b
 }
 

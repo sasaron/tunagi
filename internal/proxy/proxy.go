@@ -1,3 +1,4 @@
+// Package proxy is the *.localhost proxy.
 package proxy
 
 import (
@@ -89,7 +90,7 @@ func Listen(ctx context.Context, port int, h http.Handler) error {
 	srv := &http.Server{Handler: h, ReadHeaderTimeout: 30 * time.Second}
 	errs := make(chan error, 2)
 	for _, host := range []string{"127.0.0.1", "::1"} {
-		l, err := net.Listen("tcp", net.JoinHostPort(host, fmt.Sprint(port)))
+		l, err := (&net.ListenConfig{}).Listen(ctx, "tcp", net.JoinHostPort(host, fmt.Sprint(port)))
 		if err != nil {
 			return err
 		}

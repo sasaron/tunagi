@@ -3,7 +3,6 @@ package compose
 import (
 	"context"
 	"errors"
-	"fmt"
 )
 
 func (e Service) StartServices(ctx context.Context, projectName string, services []string) error {
@@ -18,7 +17,7 @@ func (e Service) StartServices(ctx context.Context, projectName string, services
 		if c.Running() {
 			continue
 		}
-		fmt.Fprintf(e.Err, "Container %s Starting\n", c.ID)
+		e.status("Container %s Starting\n", c.ID)
 		if err := e.run(ctx, Command{"container", "start", c.ID}); err != nil {
 			return err
 		}

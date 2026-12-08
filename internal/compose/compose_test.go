@@ -46,11 +46,11 @@ func (f *fakeRunner) Output(_ context.Context, args []string) ([]byte, error) {
 	return nil, errors.New("unexpected " + strings.Join(args, " "))
 }
 
-func containerJSON(id, state string, labels map[string]string) map[string]any {
+func runningContainer(id string, labels map[string]string) map[string]any {
 	return map[string]any{
 		"id":            id,
 		"configuration": map[string]any{"labels": labels},
-		"status":        map[string]any{"state": state},
+		"status":        map[string]any{"state": "running"},
 	}
 }
 
@@ -64,7 +64,8 @@ func load(t *testing.T, yaml string) *types.Project {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for name, s := range p.Services {
+	for name := range p.Services {
+		s := p.Services[name]
 		s.CustomLabels = map[string]string{api.LabelProject: "p", api.LabelService: name}
 		p.Services[name] = s
 	}
@@ -102,8 +103,8 @@ func TestUpKeepsUnchangedAndRecreatesChanged(t *testing.T) {
 	p := load(t, "services:\n  a:\n    image: x\n  b:\n    image: y\n")
 	f := &fakeRunner{
 		containers: []map[string]any{
-			containerJSON("p-a-1", "running", map[string]string{api.LabelProject: "p", api.LabelService: "a", api.LabelConfigHash: hashOf(t, p, "p-a-1")}),
-			containerJSON("p-b-1", "running", map[string]string{api.LabelProject: "p", api.LabelService: "b", api.LabelConfigHash: "old"}),
+			runningContainer("p-a-1", map[string]string{api.LabelProject: "p", api.LabelService: "a", api.LabelConfigHash: hashOf(t, p, "p-a-1")}),
+			runningContainer("p-b-1", map[string]string{api.LabelProject: "p", api.LabelService: "b", api.LabelConfigHash: "old"}),
 		},
 		networks: []map[string]any{{"id": "p_default", "configuration": map[string]any{"labels": map[string]string{}}}},
 	}
@@ -143,10 +144,10 @@ func TestUpStopsWhenOneshotFails(t *testing.T) {
 func TestDownIgnoresContainersAlreadyGone(t *testing.T) {
 	f := &fakeRunner{
 		containers: []map[string]any{
-			containerJSON("p-a-1", "running", map[string]string{api.LabelProject: "p"}),
-			containerJSON("p-a-run-1", "running", map[string]string{api.LabelProject: "p"}),
-			containerJSON("p-b-1", "running", map[string]string{api.LabelProject: "p"}),
-			containerJSON("q-a-1", "running", map[string]string{api.LabelProject: "q"}),
+			runningContainer("p-a-1", map[string]string{api.LabelProject: "p"}),
+			runningContainer("p-a-run-1", map[string]string{api.LabelProject: "p"}),
+			runningContainer("p-b-1", map[string]string{api.LabelProject: "p"}),
+			runningContainer("q-a-1", map[string]string{api.LabelProject: "q"}),
 		},
 		fail: map[string]error{"container delete --force p-a-run-1": fmt.Errorf("%w: exit status 1", api.ErrNotFound)},
 	}

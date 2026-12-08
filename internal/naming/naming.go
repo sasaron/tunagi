@@ -1,3 +1,4 @@
+// Package naming makes container and network names.
 package naming
 
 import (
@@ -28,7 +29,8 @@ func Fit(name, original string) string {
 	return name + suffix
 }
 
-// Apple container rejects network names with uppercase letters and any ID over 63 characters.
+// Network returns the name of a network. Apple container rejects network names with uppercase
+// letters and any ID over 63 characters.
 func Network(name string) string {
 	return Fit(strings.ToLower(name), name)
 }

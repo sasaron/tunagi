@@ -1,3 +1,4 @@
+// Package worktree detects git worktrees and names them.
 package worktree
 
 import (
@@ -10,7 +11,7 @@ import (
 )
 
 func git(ctx context.Context, dir string, args ...string) ([]string, error) {
-	out, err := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...).Output()
+	out, err := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...).Output() //nolint:gosec // G204: the callers below pass fixed git arguments
 	if err != nil {
 		return nil, err
 	}
@@ -25,7 +26,8 @@ func Root(ctx context.Context, dir string) (string, bool) {
 	return lines[0], true
 }
 
-// The branch names a linked worktree because git never checks out one branch in two worktrees.
+// Name returns a name for the linked worktree holding dir, or "" outside one. The branch names
+// the worktree because git never checks out one branch in two worktrees.
 func Name(ctx context.Context, dir string) string {
 	lines, err := git(ctx, dir, "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-dir", "--git-common-dir")
 	if err != nil || len(lines) != 3 || filepath.Clean(lines[1]) == filepath.Clean(lines[2]) {
