@@ -103,8 +103,8 @@ func (s *server) lookupApple(ctx context.Context, appleID string) (*appleContain
 	return nil, nil
 }
 
-func (s *server) containerInspect(w http.ResponseWriter, id string) {
-	ctx := context.Background()
+func (s *server) containerInspect(w http.ResponseWriter, r *http.Request, id string) {
+	ctx := r.Context()
 	if found := s.find(id); found != nil {
 		rec := s.snapshot(found)
 		var ac *appleContainer

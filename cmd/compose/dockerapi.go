@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -19,6 +20,9 @@ import (
 
 // macOS limits a unix socket path to 104 bytes, including the terminating NUL.
 const maxSocketPath = 103
+
+// A client that opens the socket and sends nothing does not hold a connection forever.
+const readHeaderTimeout = 10 * time.Second
 
 func dockerAPICommand(g *globalFlags) *cobra.Command {
 	return &cobra.Command{
@@ -50,24 +54,24 @@ func serveDockerAPI(ctx context.Context, socket string, c dockerapi.Config) erro
 	if err := os.MkdirAll(filepath.Dir(socket), 0o700); err != nil {
 		return err
 	}
-	if dockerapi.Serving(socket) {
+	if dockerapi.Serving(ctx, socket) {
 		return fmt.Errorf("the Docker API of project %s is already served on %s", c.Project, socket)
 	}
 	if err := os.Remove(socket); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	l, err := net.Listen("unix", socket)
+	l, err := (&net.ListenConfig{}).Listen(ctx, "unix", socket)
 	if err != nil {
 		return err
 	}
 	if err := os.Chmod(socket, 0o600); err != nil {
-		l.Close()
+		_ = l.Close()
 		return err
 	}
-	srv := &http.Server{Handler: dockerapi.New(c)}
+	srv := &http.Server{Handler: dockerapi.New(c), ReadHeaderTimeout: readHeaderTimeout}
 	go func() {
 		<-ctx.Done()
-		srv.Close()
+		_ = srv.Close()
 	}()
 	log.Printf("serving the Docker API for project %s on %s", c.Project, socket)
 	if err := srv.Serve(l); err != nil && !errors.Is(err, http.ErrServerClosed) {

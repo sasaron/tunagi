@@ -98,7 +98,7 @@ func ResolveChecked(ctx context.Context, r Request, report io.Writer) (*types.Pr
 	}
 	issues := validator.Validate(p)
 	for _, i := range issues {
-		fmt.Fprintln(report, i)
+		_, _ = fmt.Fprintln(report, i)
 	}
 	if validator.HasError(issues) {
 		return nil, settings.Settings{}, errors.New("the compose file uses features tunagi can't reproduce")

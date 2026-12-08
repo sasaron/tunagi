@@ -102,7 +102,7 @@ func (e Service) waitHealthy(ctx context.Context, name string, hc *types.HealthC
 		return fmt.Errorf("%s: %w", name, err)
 	}
 	wait, now := e.clock()
-	fmt.Fprintf(e.Err, "Container %s Waiting\n", name)
+	e.status("Container %s Waiting\n", name)
 	start := now()
 	var failures uint64
 	for first := true; ; first = false {
@@ -117,14 +117,15 @@ func (e Service) waitHealthy(ctx context.Context, name string, hc *types.HealthC
 			}
 		}
 		if e.probe(ctx, name, h) {
-			fmt.Fprintf(e.Err, "Container %s Healthy\n", name)
+			e.status("Container %s Healthy\n", name)
 			return nil
 		}
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
 		if !inStartPeriod {
-			if failures++; failures >= h.retries {
+			failures++
+			if failures >= h.retries {
 				return fmt.Errorf("container %s is unhealthy: %d checks failed", name, failures)
 			}
 		}

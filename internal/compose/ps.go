@@ -17,7 +17,7 @@ func (e Service) Ps(ctx context.Context, projectName string, all bool) error {
 		return err
 	}
 	w := tabwriter.NewWriter(e.Out, 0, 4, 3, ' ', 0)
-	fmt.Fprintln(w, "NAME\tSERVICE\tSTATE\tPORTS")
+	_, _ = fmt.Fprintln(w, "NAME\tSERVICE\tSTATE\tPORTS")
 	for _, c := range containers {
 		if !all && !c.Running() {
 			continue
@@ -26,7 +26,7 @@ func (e Service) Ps(ctx context.Context, projectName string, all bool) error {
 		for _, p := range c.Ports {
 			ports = append(ports, fmt.Sprintf("%s:%d->%d/%s", p.HostAddress, p.HostPort, p.ContainerPort, p.Proto))
 		}
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", c.ID, c.Labels[api.LabelService], c.State, strings.Join(ports, ", "))
+		_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", c.ID, c.Labels[api.LabelService], c.State, strings.Join(ports, ", "))
 	}
 	return w.Flush()
 }

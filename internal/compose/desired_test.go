@@ -25,7 +25,9 @@ var (
 func TestUpGolden(t *testing.T) {
 	for _, key := range []string{"COMPOSE_FILE", "COMPOSE_PROJECT_NAME", "COMPOSE_PROFILES"} {
 		t.Setenv(key, "")
-		os.Unsetenv(key)
+		if err := os.Unsetenv(key); err != nil {
+			t.Fatal(err)
+		}
 	}
 	cases, err := filepath.Glob("testdata/*/compose.yaml")
 	if err != nil {
@@ -54,12 +56,13 @@ func TestUpGolden(t *testing.T) {
 			got := hashPattern.ReplaceAllString(strings.ReplaceAll(b.String(), dir, "$DIR"), "config-hash=<hash>")
 			golden := filepath.Join(dir, "want.txt")
 			if *update {
-				if err := os.WriteFile(golden, []byte(got), 0o644); err != nil {
+				err = os.WriteFile(golden, []byte(got), 0o644) //nolint:gosec // G306: a golden file is checked in, and git records it as 0644
+				if err != nil {
 					t.Fatal(err)
 				}
 				return
 			}
-			want, err := os.ReadFile(golden)
+			want, err := os.ReadFile(golden) //nolint:gosec // G304: the path comes from the testdata glob above
 			if err != nil {
 				t.Fatal(err)
 			}

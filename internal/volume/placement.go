@@ -9,7 +9,9 @@ import (
 
 func MountCounts(p *types.Project) map[string]int {
 	counts := map[string]int{}
-	for _, s := range p.AllServices() {
+	services := p.AllServices()
+	for name := range services {
+		s := services[name]
 		for _, v := range s.Volumes {
 			if v.Type == types.VolumeTypeVolume && v.Source != "" {
 				counts[v.Source] += s.GetScale()
@@ -19,7 +21,8 @@ func MountCounts(p *types.Project) map[string]int {
 	return counts
 }
 
-// Counted over every service, not just the selected ones, so the place never depends on the command line.
+// Shared reports the volumes more than one container mounts. They are counted over every service,
+// not just the selected ones, so the place never depends on the command line.
 func Shared(p *types.Project) map[string]bool {
 	out := map[string]bool{}
 	for name, n := range MountCounts(p) {

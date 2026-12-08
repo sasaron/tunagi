@@ -1,3 +1,4 @@
+// Package units formats sizes.
 package units
 
 import "strconv"

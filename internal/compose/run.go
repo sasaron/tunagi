@@ -21,7 +21,8 @@ func (e Service) RunOneoff(ctx context.Context, p *types.Project, s api.Settings
 	if o.NoDeps {
 		opts.waitFor = ""
 	}
-	if _, err := e.converge(ctx, target, s, opts); err != nil {
+	_, err = e.converge(ctx, target, s, opts)
+	if err != nil {
 		return 1, err
 	}
 	labels, err := e.networkLabels(ctx)

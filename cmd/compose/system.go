@@ -1,7 +1,6 @@
 package compose
 
 import (
-	"fmt"
 	"os"
 
 	"github.com/spf13/cobra"
@@ -35,7 +34,7 @@ func setupDNS(cmd *cobra.Command) error {
 	}
 	changed, err := dns.Register(cmd.Context(), newClient(), s.Domain, sudo(cmd))
 	if err == nil && !changed {
-		fmt.Fprintf(cmd.OutOrStdout(), "The DNS domain %s is already registered.\n", s.Domain)
+		say(cmd.OutOrStdout(), "The DNS domain %s is already registered.\n", s.Domain)
 	}
 	return err
 }
@@ -50,7 +49,7 @@ func teardown(cmd *cobra.Command) error {
 	}
 	changed, err := dns.Unregister(cmd.Context(), newClient(), s.Domain, sudo(cmd))
 	if err == nil && !changed {
-		fmt.Fprintf(cmd.OutOrStdout(), "The DNS domain %s is not registered.\n", s.Domain)
+		say(cmd.OutOrStdout(), "The DNS domain %s is not registered.\n", s.Domain)
 	}
 	return err
 }

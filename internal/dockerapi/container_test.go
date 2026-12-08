@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -27,41 +28,50 @@ func fake(t *testing.T) (*httptest.Server, func() []string) {
 	ts := httptest.NewServer(New(Config{Project: "p", Domain: "test", StagingDir: t.TempDir()}))
 	t.Cleanup(ts.Close)
 	return ts, func() []string {
-		b, _ := os.ReadFile(log)
+		b, _ := os.ReadFile(log) //nolint:gosec // G304: the test chose the path
 		return strings.Split(strings.TrimSpace(string(b)), "\n")
 	}
 }
 
 func call(t *testing.T, method, url string, body io.Reader) (int, string) {
 	t.Helper()
-	req, _ := http.NewRequest(method, url, body)
+	req, err := http.NewRequestWithContext(t.Context(), method, url, body)
+	if err != nil {
+		t.Fatal(err)
+	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	out, _ := io.ReadAll(resp.Body)
 	return resp.StatusCode, string(out)
 }
 
-func createBodyJSON(extra map[string]any) io.Reader {
+func createBodyJSON(t *testing.T, extra map[string]any) io.Reader {
+	t.Helper()
 	b := map[string]any{"Image": "img", "HostConfig": map[string]any{"NetworkMode": "p_default"}}
-	for k, v := range extra {
-		b[k] = v
+	maps.Copy(b, extra)
+	j, err := json.Marshal(b)
+	if err != nil {
+		t.Fatal(err)
 	}
-	j, _ := json.Marshal(b)
 	return bytes.NewReader(j)
 }
 
 func mustCreate(t *testing.T, ts *httptest.Server, extra map[string]any) string {
 	t.Helper()
-	code, out := call(t, "POST", ts.URL+"/v1.44/containers/create?name=fn", createBodyJSON(extra))
+	code, out := call(t, "POST", ts.URL+"/v1.44/containers/create?name=fn", createBodyJSON(t, extra))
 	if code != 201 {
 		t.Fatalf("create: %d %s", code, out)
 	}
-	var r struct{ Id string }
-	json.Unmarshal([]byte(out), &r)
-	return r.Id
+	var r struct {
+		ID string `json:"Id"`
+	}
+	if err := json.Unmarshal([]byte(out), &r); err != nil {
+		t.Fatal(err)
+	}
+	return r.ID
 }
 
 func runs(lines []string) []string {
@@ -83,7 +93,7 @@ func TestCreateRefusesUnsafeInput(t *testing.T) {
 		"option as image": {"Image": "--help"},
 		"other network":   {"HostConfig": map[string]any{"NetworkMode": "other_default"}},
 	} {
-		if code, out := call(t, "POST", ts.URL+"/containers/create", createBodyJSON(extra)); code < 400 {
+		if code, out := call(t, "POST", ts.URL+"/containers/create", createBodyJSON(t, extra)); code < 400 {
 			t.Errorf("%s: create returned %d %s", name, code, out)
 		}
 	}
@@ -106,12 +116,10 @@ func TestConcurrentStartRunsOnce(t *testing.T) {
 	id := mustCreate(t, ts, nil)
 	var wg sync.WaitGroup
 	for range 3 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			call(t, "POST", ts.URL+"/containers/"+id+"/start", nil)
 			call(t, "GET", ts.URL+"/containers/"+id+"/json", nil)
-		}()
+		})
 	}
 	wg.Wait()
 	if r := runs(calls()); len(r) != 1 {
@@ -122,13 +130,11 @@ func TestConcurrentStartRunsOnce(t *testing.T) {
 func TestBrokenArchiveIsNotMounted(t *testing.T) {
 	ts, calls := fake(t)
 	id := mustCreate(t, ts, nil)
-	var b bytes.Buffer
-	w := tar.NewWriter(&b)
-	w.WriteHeader(&tar.Header{Name: "opt/a", Typeflag: tar.TypeReg, Mode: 0o644, Size: 1})
-	w.Write([]byte("x"))
-	w.WriteHeader(&tar.Header{Name: "opt/link", Typeflag: tar.TypeSymlink, Linkname: "/etc"})
-	w.Close()
-	if code, _ := call(t, "PUT", ts.URL+"/containers/"+id+"/archive?path=/", &b); code != 500 {
+	b := archive(t,
+		&tar.Header{Name: "opt/a", Typeflag: tar.TypeReg, Mode: 0o644, Size: 1},
+		&tar.Header{Name: "opt/link", Typeflag: tar.TypeSymlink, Linkname: "/etc"},
+	)
+	if code, _ := call(t, "PUT", ts.URL+"/containers/"+id+"/archive?path=/", b); code != 500 {
 		t.Fatalf("archive put: %d", code)
 	}
 	call(t, "POST", ts.URL+"/containers/"+id+"/start", nil)
@@ -158,5 +164,12 @@ func TestStopWithoutLimitUsesDefault(t *testing.T) {
 	}
 	if _, out := call(t, "GET", ts.URL+"/containers/"+id+"/json", nil); !strings.Contains(out, `"Status":"exited"`) {
 		t.Fatalf("inspect after stop = %s", out)
+	}
+}
+
+func TestInspectUnknownContainerIsNotFound(t *testing.T) {
+	ts, _ := fake(t)
+	if code, out := call(t, "GET", ts.URL+"/containers/nope/json", nil); code != 404 {
+		t.Fatalf("inspect: %d %s", code, out)
 	}
 }

@@ -1,7 +1,6 @@
 package compose
 
 import (
-	"context"
 	"os"
 	"path/filepath"
 	"testing"
@@ -15,13 +14,12 @@ func TestSecondDockerAPIKeepsTheFirst(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { os.RemoveAll(dir) })
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
 	socket := filepath.Join(dir, "d.sock")
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	go serveDockerAPI(ctx, socket, dockerapi.Config{Project: "p"})
+	ctx := t.Context()
+	go func() { _ = serveDockerAPI(ctx, socket, dockerapi.Config{Project: "p"}) }()
 	deadline := time.Now().Add(5 * time.Second)
-	for !dockerapi.Serving(socket) {
+	for !dockerapi.Serving(ctx, socket) {
 		if time.Now().After(deadline) {
 			t.Fatal("the first API did not start")
 		}
@@ -30,7 +28,7 @@ func TestSecondDockerAPIKeepsTheFirst(t *testing.T) {
 	if err := serveDockerAPI(ctx, socket, dockerapi.Config{Project: "p"}); err == nil {
 		t.Fatal("a second API started on the same socket")
 	}
-	if !dockerapi.Serving(socket) {
+	if !dockerapi.Serving(ctx, socket) {
 		t.Fatal("the first API lost its socket")
 	}
 }

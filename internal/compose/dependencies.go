@@ -41,8 +41,8 @@ func serviceOrder(p *types.Project) ([]string, error) {
 
 func oneshotServices(p *types.Project) map[string]bool {
 	out := map[string]bool{}
-	for _, svc := range p.Services {
-		for dep, d := range svc.DependsOn {
+	for name := range p.Services {
+		for dep, d := range p.Services[name].DependsOn {
 			if d.Condition == types.ServiceConditionCompletedSuccessfully {
 				out[dep] = true
 			}

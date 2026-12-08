@@ -1,9 +1,12 @@
+// Package compose holds the tunagi commands, one file per subcommand. New and Main can be
+// imported, but the supported API for other modules is under pkg/.
 package compose
 
 import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/signal"
 	"syscall"
@@ -58,6 +61,11 @@ func newClient() container.Client {
 
 func streams(cmd *cobra.Command) api.Streams {
 	return api.Streams{In: cmd.InOrStdin(), Out: cmd.OutOrStdout(), Err: cmd.ErrOrStderr()}
+}
+
+// say writes a line of output. A failed write does not fail the command.
+func say(w io.Writer, format string, args ...any) {
+	_, _ = fmt.Fprintf(w, format, args...)
 }
 
 func codeOrError(code int, err error) error {

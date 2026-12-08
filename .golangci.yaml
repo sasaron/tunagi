@@ -1,0 +1,104 @@
+version: "2"
+
+linters:
+  default: standard
+  enable:
+    - errorlint
+    - exhaustive
+    - bodyclose
+    - noctx
+    - nilerr
+    - containedctx
+    - gosec
+    - misspell
+    - modernize
+    - gocritic
+    - unparam
+    - unconvert
+    - predeclared
+    - wastedassign
+    - sloglint
+    - thelper
+    - usestdlibvars
+    - durationcheck
+    - spancheck
+    - nolintlint
+    - cyclop
+    # The linters above are those of sasaron/gobworker, without depguard.
+    # The ones below are for what tunagi is and gobworker is not.
+    #
+    # It starts subprocesses, which Ctrl-C and a client that hangs up must stop.
+    - contextcheck
+    # It speaks the wire formats of other programs: the Docker API and the container CLI's JSON.
+    - musttag
+    - errchkjson
+    - canonicalheader
+    # It is a command: output goes to the command's writer, which tests capture, and
+    # `go install ...@latest` refuses a go.mod with a replace directive.
+    - forbidigo
+    - gomoddirectives
+  settings:
+    sloglint:
+      static-msg: true
+      key-naming-case: snake
+      context: scope
+      no-global: all
+      msg-style: lowercased
+    errcheck:
+      check-type-assertions: true
+    staticcheck:
+      checks:
+        - all
+    govet:
+      enable-all: true
+      disable:
+        - fieldalignment
+    gocritic:
+      enabled-tags:
+        - diagnostic
+        - style
+        - performance
+        - experimental
+        - opinionated
+      disabled-checks:
+        - hugeParam
+        - unnamedResult
+    spancheck:
+      checks:
+        - end
+        - record-error
+        - set-status
+    exhaustive:
+      check:
+        - switch
+        - mapliteral
+    misspell:
+      locale: US
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+    cyclop:
+      max-complexity: 15
+    forbidigo:
+      analyze-types: true
+      forbid:
+        - pattern: ^fmt\.Print(f|ln)?$
+          msg: write to the command's writer, which tests capture
+        - pattern: ^print(ln)?$
+        - pattern: ^os\.Exit$
+          msg: return an error; only cmd/tunagi exits
+        - pattern: ^log\.(Fatal|Panic)(f|ln)?$
+          msg: return an error
+
+formatters:
+  enable:
+    - gofumpt
+    - goimports
+  settings:
+    gofumpt:
+      extra:
+        group-params: true
+        clothe-returns: true
+    goimports:
+      local-prefixes:
+        - github.com/sasaron/tunagi

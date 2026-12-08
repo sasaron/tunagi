@@ -1,6 +1,7 @@
 package compose
 
 import (
+	"maps"
 	"strings"
 	"testing"
 
@@ -12,9 +13,7 @@ import (
 
 func observedContainer(state, hash, digest string, labels map[string]string) container.Container {
 	l := map[string]string{api.LabelConfigHash: hash}
-	for k, v := range labels {
-		l[k] = v
-	}
+	maps.Copy(l, labels)
 	return container.Container{State: state, Labels: l, ImageDigest: digest}
 }
 

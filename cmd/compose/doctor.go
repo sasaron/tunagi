@@ -29,7 +29,7 @@ func (r *report) check(pass bool, format string, args ...any) {
 	if !pass {
 		mark, r.failed = "FAIL", true
 	}
-	fmt.Fprintf(r.out, "%s %s\n", mark, fmt.Sprintf(format, args...))
+	say(r.out, "%s %s\n", mark, fmt.Sprintf(format, args...))
 }
 
 func runDoctor(cmd *cobra.Command) error {
@@ -39,7 +39,8 @@ func runDoctor(cmd *cobra.Command) error {
 	}
 	ctx, client := cmd.Context(), newClient()
 	r := &report{out: cmd.OutOrStdout()}
-	if version, err := client.Version(ctx); err != nil {
+	version, err := client.Version(ctx)
+	if err != nil {
 		r.check(false, "container is not reachable: %v", err)
 	} else {
 		r.check(container.Supported(version), "container %s (needs %s or later)", version, container.MinimumVersion)

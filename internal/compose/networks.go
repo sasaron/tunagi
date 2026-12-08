@@ -16,7 +16,8 @@ import (
 
 func networkDomains(p *types.Project, domain string, existing NetworkLabels) map[string]string {
 	out := map[string]string{}
-	for key, n := range p.Networks {
+	for key := range p.Networks {
+		n := p.Networks[key]
 		projectName, networkKey := p.Name, key
 		if bool(n.External) {
 			labels := existing[n.Name]
@@ -49,10 +50,12 @@ func networkHash(n types.NetworkConfig) string {
 }
 
 func networkCreate(projectName, key string, n types.NetworkConfig) Command {
-	cmd := Command{"container", "network", "create",
+	cmd := Command{
+		"container", "network", "create",
 		"--label", api.LabelProject + "=" + projectName,
 		"--label", api.LabelNetwork + "=" + key,
-		"--label", api.LabelNetworkHash + "=" + networkHash(n)}
+		"--label", api.LabelNetworkHash + "=" + networkHash(n),
+	}
 	for _, k := range slices.Sorted(maps.Keys(n.Labels)) {
 		cmd = append(cmd, "--label", k+"="+n.Labels[k])
 	}

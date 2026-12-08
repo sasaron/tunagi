@@ -1,3 +1,4 @@
+// Package container calls the container CLI and reads its JSON output.
 package container
 
 import (
@@ -32,7 +33,7 @@ func WithEnv(ctx context.Context, env ...string) context.Context {
 }
 
 func command(ctx context.Context, args []string) *exec.Cmd {
-	cmd := exec.CommandContext(ctx, args[0], args[1:]...)
+	cmd := exec.CommandContext(ctx, args[0], args[1:]...) //nolint:gosec // G204: Exec runs the command line tunagi builds; that is its purpose
 	if env, _ := ctx.Value(envKey{}).([]string); len(env) > 0 {
 		cmd.Env = append(os.Environ(), env...)
 	}

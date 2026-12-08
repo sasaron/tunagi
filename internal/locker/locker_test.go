@@ -15,7 +15,7 @@ func TestLockWaitsAndHonorsCancel(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
 	defer cancel()
-	if _, err := Lock(ctx, path); err == nil {
+	if _, lockErr := Lock(ctx, path); lockErr == nil {
 		t.Fatal("second lock succeeded while the first is held")
 	}
 	unlock()

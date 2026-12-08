@@ -1,3 +1,5 @@
+// Package compose implements the project operations: the desired state, the observed state,
+// reconcile, the plan and its executor, and one file per operation.
 package compose
 
 import (
@@ -21,6 +23,11 @@ type Service struct {
 	Err    io.Writer
 	Sleep  func(context.Context, time.Duration) error
 	Now    func() time.Time
+}
+
+// status writes a progress line to e.Err. A failed write does not fail the operation.
+func (e Service) status(format string, args ...any) {
+	_, _ = fmt.Fprintf(e.Err, format, args...)
 }
 
 func (e Service) run(ctx context.Context, cmd Command) error {
@@ -59,8 +66,7 @@ func (e Service) networkLabels(ctx context.Context) (NetworkLabels, error) {
 }
 
 func exitStatus(err error) (int, error) {
-	var exit *exec.ExitError
-	if errors.As(err, &exit) {
+	if exit, ok := errors.AsType[*exec.ExitError](err); ok {
 		return exit.ExitCode(), nil
 	}
 	if err != nil {

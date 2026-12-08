@@ -1,3 +1,5 @@
+// Package dns covers name resolution: DNS labels and domains, the names each container
+// answers to, duplicate checks, *.localhost names, and registering the parent domain.
 package dns
 
 import (

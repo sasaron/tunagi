@@ -3,7 +3,6 @@ package compose
 import (
 	"context"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -23,7 +22,7 @@ func (e Service) Down(ctx context.Context, projectName string, s api.Settings, v
 	if err := e.removeNetworks(ctx, projectName); err != nil {
 		return err
 	}
-	if err := removeProjectDir(s.DataDir, projectName); err != nil {
+	if err := removeProjectDir(ctx, s.DataDir, projectName); err != nil {
 		return err
 	}
 	if !volumes {
@@ -40,7 +39,8 @@ func (e Service) removeContainers(ctx context.Context, projectName string) error
 	if err != nil {
 		return err
 	}
-	if err := e.deleteContainers(ctx, containers); err != nil {
+	err = e.deleteContainers(ctx, containers)
+	if err != nil {
 		return err
 	}
 	// Containers a service started through the Docker API hold the project's networks.
@@ -54,7 +54,7 @@ func (e Service) removeContainers(ctx context.Context, projectName string) error
 
 func (e Service) deleteContainers(ctx context.Context, containers []container.Container) error {
 	for _, c := range containers {
-		fmt.Fprintf(e.Err, "Container %s Removing\n", c.ID)
+		e.status("Container %s Removing\n", c.ID)
 		if err := e.run(ctx, Command{"container", "delete", "--force", c.ID}); err != nil && !errors.Is(err, api.ErrNotFound) {
 			return err
 		}
@@ -71,7 +71,7 @@ func (e Service) removeNetworks(ctx context.Context, projectName string) error {
 		if n.Labels[api.LabelProject] != projectName {
 			continue
 		}
-		fmt.Fprintf(e.Err, "Network %s Removing\n", n.Name)
+		e.status("Network %s Removing\n", n.Name)
 		if err := e.run(ctx, Command{"container", "network", "delete", n.Name}); err != nil {
 			return err
 		}
@@ -88,7 +88,7 @@ func (e Service) removeVolumes(ctx context.Context, projectName string) error {
 		if v.Labels[api.LabelProject] != projectName {
 			continue
 		}
-		fmt.Fprintf(e.Err, "Volume %s Removing\n", v.Name)
+		e.status("Volume %s Removing\n", v.Name)
 		if err := e.run(ctx, Command{"container", "volume", "delete", v.Name}); err != nil {
 			return err
 		}
@@ -100,9 +100,9 @@ func (e Service) releaseSharedDirs(dataDir, projectName string) error {
 	released, err := volume.Release(dataDir, projectName)
 	for _, r := range released {
 		if len(r.KeptBy) > 0 {
-			fmt.Fprintf(e.Err, "Volume %s Kept (used by %s)\n", r.Name, strings.Join(r.KeptBy, ", "))
+			e.status("Volume %s Kept (used by %s)\n", r.Name, strings.Join(r.KeptBy, ", "))
 		} else {
-			fmt.Fprintf(e.Err, "Volume %s Removing\n", r.Name)
+			e.status("Volume %s Removing\n", r.Name)
 		}
 	}
 	return err
@@ -124,9 +124,9 @@ func (e Service) dockerAPIContainers(ctx context.Context, projectName string) ([
 
 // removeProjectDir keeps the Docker API's socket and staging while the API runs,
 // so the next up reaches the same API.
-func removeProjectDir(dataDir, project string) error {
+func removeProjectDir(ctx context.Context, dataDir, project string) error {
 	dir := paths.Project(dataDir, project)
-	if !dockerapi.Serving(paths.DockerSocket(dataDir, project)) {
+	if !dockerapi.Serving(ctx, paths.DockerSocket(dataDir, project)) {
 		return os.RemoveAll(dir)
 	}
 	entries, err := os.ReadDir(dir)

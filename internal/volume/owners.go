@@ -29,7 +29,7 @@ func writeOwners(dir string, owners []string) error {
 	if len(owners) == 0 {
 		return os.Remove(ownersFile(dir))
 	}
-	return os.WriteFile(ownersFile(dir), []byte(strings.Join(owners, "\n")+"\n"), 0o644)
+	return os.WriteFile(ownersFile(dir), []byte(strings.Join(owners, "\n")+"\n"), 0o600)
 }
 
 func AddOwner(dir, project string) error {

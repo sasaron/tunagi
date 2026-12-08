@@ -16,8 +16,8 @@ func (s *server) systemRoutes() []route {
 }
 
 func (s *server) ping(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("API-Version", apiVersion)
-	io.WriteString(w, "OK")
+	w.Header().Set("Api-Version", apiVersion)
+	_, _ = io.WriteString(w, "OK")
 }
 
 func (s *server) version(w http.ResponseWriter, r *http.Request) {

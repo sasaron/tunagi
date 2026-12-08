@@ -37,7 +37,8 @@ func runRun(cmd *cobra.Command, g *globalFlags, service string, command []string
 	if err != nil {
 		return err
 	}
-	if err := requireDNS(ctx, s.Domain); err != nil {
+	err = requireDNS(ctx, s.Domain)
+	if err != nil {
 		return err
 	}
 	code, err := newService(cmd).Run(ctx, p, s.Settings, service, api.RunOptions{

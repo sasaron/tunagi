@@ -1,7 +1,6 @@
 package dockerapi
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"strings"
@@ -18,7 +17,7 @@ func (s *server) imageRoutes() []route {
 				notImplemented(w, r.Method, r.URL.Path)
 				return
 			}
-			s.imageInspect(w, name)
+			s.imageInspect(w, r, name)
 		}},
 	}
 }
@@ -46,12 +45,12 @@ func (s *server) pull(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]string{"status": "Pulled " + ref})
 }
 
-func (s *server) imageInspect(w http.ResponseWriter, name string) {
+func (s *server) imageInspect(w http.ResponseWriter, r *http.Request, name string) {
 	if strings.HasPrefix(name, "-") {
 		writeErr(w, 404, "No such image: "+name)
 		return
 	}
-	out, err := ctr(context.Background(), "image", "inspect", name)
+	out, err := ctr(r.Context(), "image", "inspect", name)
 	if err != nil {
 		writeErr(w, 404, "No such image: "+name)
 		return

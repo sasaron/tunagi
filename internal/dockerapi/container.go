@@ -1,6 +1,7 @@
 package dockerapi
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -10,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"math"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -29,7 +31,7 @@ func (s *server) containerRoutes() []route {
 	return []route{
 		{"POST /containers/create", s.create},
 		{"GET /containers/json", func(w http.ResponseWriter, r *http.Request) { s.list(w) }},
-		{"GET /containers/{id}/json", func(w http.ResponseWriter, r *http.Request) { s.containerInspect(w, r.PathValue("id")) }},
+		{"GET /containers/{id}/json", func(w http.ResponseWriter, r *http.Request) { s.containerInspect(w, r, r.PathValue("id")) }},
 		{"POST /containers/{id}/start", id(s.start)},
 		{"POST /containers/{id}/stop", id(s.stop)},
 		{"GET /containers/{id}/logs", id(s.logs)},
@@ -80,21 +82,21 @@ func (s *server) snapshot(rec *record) record {
 }
 
 type createBody struct {
-	Image      string
-	Entrypoint json.RawMessage
-	Cmd        json.RawMessage
-	Env        []string
-	Labels     map[string]string
+	Image      string            `json:"Image"`
+	Entrypoint json.RawMessage   `json:"Entrypoint"`
+	Cmd        json.RawMessage   `json:"Cmd"`
+	Env        []string          `json:"Env"`
+	Labels     map[string]string `json:"Labels"`
 	HostConfig struct {
-		Dns          []string
-		NetworkMode  string
-		Binds        []string
-		Mounts       []json.RawMessage
-		PortBindings map[string]any
-	}
+		DNS          []string          `json:"Dns"`
+		NetworkMode  string            `json:"NetworkMode"`
+		Binds        []string          `json:"Binds"`
+		Mounts       []json.RawMessage `json:"Mounts"`
+		PortBindings map[string]any    `json:"PortBindings"`
+	} `json:"HostConfig"`
 	NetworkingConfig struct {
-		EndpointsConfig map[string]any
-	}
+		EndpointsConfig map[string]any `json:"EndpointsConfig"`
+	} `json:"NetworkingConfig"`
 }
 
 func stringsOf(raw json.RawMessage) []string {
@@ -140,17 +142,14 @@ func (s *server) create(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "the container must join a network of project "+s.project)
 		return
 	}
-	if !s.ownNetwork(net) {
+	if !s.ownNetwork(r.Context(), net) {
 		writeErr(w, 403, fmt.Sprintf("network %s does not belong to project %s", net, s.project))
 		return
 	}
 	idb := make([]byte, 32)
 	rand.Read(idb)
 	id := hex.EncodeToString(idb)
-	name := strings.TrimPrefix(r.URL.Query().Get("name"), "/")
-	if name == "" {
-		name = id[:12]
-	}
+	name := cmp.Or(strings.TrimPrefix(r.URL.Query().Get("name"), "/"), id[:12])
 	sum := sha256.Sum256([]byte(name))
 	rec := &record{
 		ID:         id,
@@ -162,7 +161,7 @@ func (s *server) create(w http.ResponseWriter, r *http.Request) {
 		Env:        b.Env,
 		Labels:     b.Labels,
 		Networks:   []string{net},
-		DNS:        b.HostConfig.Dns,
+		DNS:        b.HostConfig.DNS,
 		Platform:   r.URL.Query().Get("platform"),
 		Staging:    filepath.Join(s.data, id),
 		Created:    time.Now(),
@@ -215,7 +214,7 @@ func (s *server) gone(ctx context.Context, rec *record) bool {
 }
 
 func (s *server) forget(rec *record) {
-	os.RemoveAll(rec.Staging)
+	_ = os.RemoveAll(rec.Staging)
 	s.mu.Lock()
 	delete(s.records, rec.ID)
 	s.mu.Unlock()
@@ -252,7 +251,7 @@ func (s *server) start(w http.ResponseWriter, r *http.Request, id string) {
 	prev := found.State
 	if prev == starting || prev == running {
 		s.mu.Unlock()
-		w.WriteHeader(304)
+		w.WriteHeader(http.StatusNotModified)
 		return
 	}
 	found.State = starting
@@ -279,7 +278,7 @@ func (s *server) start(w http.ResponseWriter, r *http.Request, id string) {
 		writeErr(w, 500, err.Error())
 		return
 	}
-	w.WriteHeader(204)
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *server) run(ctx context.Context, rec record) error {
@@ -335,7 +334,7 @@ func (s *server) stop(w http.ResponseWriter, r *http.Request, id string) {
 		return
 	}
 	if s.snapshot(rec).State != running {
-		w.WriteHeader(304)
+		w.WriteHeader(http.StatusNotModified)
 		return
 	}
 	args := []string{"stop"}
@@ -357,7 +356,7 @@ func (s *server) stop(w http.ResponseWriter, r *http.Request, id string) {
 	s.mu.Lock()
 	rec.State = stopped
 	s.mu.Unlock()
-	w.WriteHeader(204)
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *server) remove(w http.ResponseWriter, r *http.Request, id string) {
@@ -367,6 +366,8 @@ func (s *server) remove(w http.ResponseWriter, r *http.Request, id string) {
 		return
 	}
 	switch s.snapshot(rec).State {
+	case created:
+		// Nothing runs yet; only the record goes.
 	case starting:
 		writeErr(w, 409, "container "+id+" is starting")
 		return
@@ -377,7 +378,7 @@ func (s *server) remove(w http.ResponseWriter, r *http.Request, id string) {
 		}
 	}
 	s.forget(rec)
-	w.WriteHeader(204)
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // logs sends everything as stdout frames: Apple container keeps one stream.
@@ -396,12 +397,15 @@ func (s *server) logs(w http.ResponseWriter, r *http.Request, id string) {
 		}
 	}
 	w.Header().Set("Content-Type", "application/vnd.docker.multiplexed-stream")
-	w.WriteHeader(200)
-	if len(out) > 0 {
+	w.WriteHeader(http.StatusOK)
+	// A frame's length is 32 bits wide, so longer output goes out as several frames.
+	for len(out) > 0 {
+		n := min(len(out), math.MaxInt32)
 		hdr := make([]byte, 8)
 		hdr[0] = 1
-		binary.BigEndian.PutUint32(hdr[4:], uint32(len(out)))
-		w.Write(hdr)
-		w.Write(out)
+		binary.BigEndian.PutUint32(hdr[4:], uint32(n))
+		_, _ = w.Write(hdr)
+		_, _ = w.Write(out[:n])
+		out = out[n:]
 	}
 }

@@ -2,7 +2,6 @@ package compose
 
 import (
 	"errors"
-	"fmt"
 	"io/fs"
 	"os"
 
@@ -28,7 +27,7 @@ func gone(dir string) bool {
 }
 
 func runPrune(cmd *cobra.Command, volumes bool) error {
-	list, err := projects(cmd.Context(), cmd)
+	list, err := projects(cmd.Context())
 	if err != nil {
 		return err
 	}
@@ -40,7 +39,7 @@ func runPrune(cmd *cobra.Command, volumes bool) error {
 		if !gone(p.workingDir) {
 			continue
 		}
-		fmt.Fprintf(cmd.ErrOrStderr(), "Project %s: %s is gone\n", p.name, p.workingDir)
+		say(cmd.ErrOrStderr(), "Project %s: %s is gone\n", p.name, p.workingDir)
 		if err := newService(cmd).Down(cmd.Context(), p.name, s.Settings, volumes); err != nil {
 			return err
 		}

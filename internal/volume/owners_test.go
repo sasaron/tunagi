@@ -11,7 +11,7 @@ import (
 func TestSharedDirIsRemovedByItsLastProject(t *testing.T) {
 	data := t.TempDir()
 	dir := paths.SharedVolume(data, "cache")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o750); err != nil {
 		t.Fatal(err)
 	}
 	for _, p := range []string{"a", "b"} {

@@ -1,3 +1,5 @@
+// Package volume decides where each volume lives, the volumes to create, the mount arguments,
+// and the owners of shared directories.
 package volume
 
 import (
@@ -50,9 +52,11 @@ func Anonymous(p *types.Project) []Spec {
 }
 
 func createCommand(project, key string, v types.VolumeConfig) []string {
-	cmd := []string{"container", "volume", "create",
+	cmd := []string{
+		"container", "volume", "create",
 		"--label", api.LabelProject + "=" + project,
-		"--label", api.LabelVolume + "=" + key}
+		"--label", api.LabelVolume + "=" + key,
+	}
 	for _, k := range slices.Sorted(maps.Keys(v.Labels)) {
 		cmd = append(cmd, "--label", k+"="+v.Labels[k])
 	}

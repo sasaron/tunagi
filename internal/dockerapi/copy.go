@@ -7,12 +7,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log"
 	"net/http"
 	"os"
 	"path"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -33,9 +35,20 @@ func (s *server) archiveStat(w http.ResponseWriter, r *http.Request, id string) 
 		return
 	}
 	p := r.URL.Query().Get("path")
-	stat, _ := json.Marshal(map[string]any{"name": path.Base(p), "size": 4096, "mode": uint32(1<<31 | 0o755), "mtime": time.Now().Format(time.RFC3339), "linkTarget": ""})
+	// The fields are in the order of their keys, as encoding/json writes a map.
+	stat, err := json.Marshal(struct {
+		LinkTarget string `json:"linkTarget"`
+		Mode       uint32 `json:"mode"`
+		Mtime      string `json:"mtime"`
+		Name       string `json:"name"`
+		Size       int    `json:"size"`
+	}{Mode: 1<<31 | 0o755, Mtime: time.Now().Format(time.RFC3339), Name: path.Base(p), Size: 4096})
+	if err != nil {
+		writeErr(w, 500, err.Error())
+		return
+	}
 	w.Header().Set("X-Docker-Container-Path-Stat", base64.StdEncoding.EncodeToString(stat))
-	w.WriteHeader(200)
+	w.WriteHeader(http.StatusOK)
 }
 
 func (s *server) archivePut(w http.ResponseWriter, r *http.Request, id string) {
@@ -58,15 +71,15 @@ func (s *server) archivePut(w http.ResponseWriter, r *http.Request, id string) {
 	n, err := untar(r.Body, root, dest)
 	if err != nil {
 		// A broken archive must not be mounted half extracted.
-		os.RemoveAll(root)
+		_ = os.RemoveAll(root)
 		writeErr(w, 500, err.Error())
 		return
 	}
 	s.mu.Lock()
 	rec.Archives = append(rec.Archives, num)
 	s.mu.Unlock()
-	log.Printf("ARCHIVE %s: %d entries into %s", rec.Name, n, dest)
-	w.WriteHeader(200)
+	log.Printf("ARCHIVE %s: %d entries into %s", strconv.Quote(rec.Name), n, strconv.Quote(dest)) //nolint:gosec // G706: the strings are quoted, and n is a count
+	w.WriteHeader(http.StatusOK)
 }
 
 // untar extracts r into dest under root. os.Root keeps every entry inside root.
@@ -78,7 +91,7 @@ func untar(r io.Reader, root, dest string) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	defer rt.Close()
+	defer func() { _ = rt.Close() }()
 	tr := tar.NewReader(r)
 	n := 0
 	for {
@@ -93,22 +106,21 @@ func untar(r io.Reader, root, dest string) (int, error) {
 		target := inside(dest, h.Name)
 		switch h.Typeflag {
 		case tar.TypeDir:
-			if err := rt.MkdirAll(target, os.FileMode(h.Mode)&0o7777|0o700); err != nil {
+			if err := rt.MkdirAll(target, os.FileMode(h.Mode&0o7777)|0o700); err != nil {
 				return n, err
 			}
 		case tar.TypeReg:
 			if err := rt.MkdirAll(path.Dir(target), 0o755); err != nil {
 				return n, err
 			}
-			f, err := rt.OpenFile(target, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, os.FileMode(h.Mode)&0o7777)
+			f, err := rt.OpenFile(target, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, os.FileMode(h.Mode&0o7777))
 			if err != nil {
 				return n, err
 			}
-			if _, err := io.Copy(f, tr); err != nil {
-				f.Close()
+			_, copyErr := io.Copy(f, tr) //nolint:gosec // G110: a tar entry is not compressed; it writes no more than the client sent
+			if err := errors.Join(copyErr, f.Close()); err != nil {
 				return n, err
 			}
-			f.Close()
 		case tar.TypeSymlink, tar.TypeLink:
 			// A link could point later entries outside root.
 			return n, fmt.Errorf("entry %s is a link, which is not supported", h.Name)
@@ -129,7 +141,7 @@ func inside(dest, name string) string {
 
 // mounts mounts the first directory holding files; it hides the image's content there.
 func mounts(root string) ([][2]string, error) {
-	if _, err := os.Stat(root); err != nil {
+	if _, err := os.Stat(root); errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
 	var out [][2]string
