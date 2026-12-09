@@ -2,9 +2,10 @@
 
 Primary sources:
 
-- apple/container 1.7.1 docs (command-reference.md, networking.md, volumes.md, host-integration.md, runtime-configuration.md, container-system-config.md, architecture/dns.md), the README, and the 1.6.0 and 1.7.1 release notes
-- apple/container issues and pull requests: #1809, #856, #2529, #729, #1428, #2535, #141, #2148, #2402, #2090 (closed without merge), #673
+- apple/container 1.7.1 docs (technical-overview.md, command-reference.md, networking.md, volumes.md, host-integration.md, runtime-configuration.md, container-system-config.md, architecture/dns.md), the README, and the 1.6.0 and 1.7.1 release notes
+- `container` 1.7.1 run on macOS 27.2.1 (2026-12-09)
 - socktainer v1.6.1 README and ContainerCreateRoute.swift (for comparison)
+- moby docker-v29.10.1 `daemon/server/router` and LocalStack 4.4.0 (for the Docker API)
 - compose-go v2.17.0, and docker compose v5.7.0 internal/projectloader/loader.go and cmd/compose/config.go
 - ICANN Board resolution 2024.07.29.06 (.INTERNAL reserved for private use)
 
@@ -14,12 +15,14 @@ Apple container has no equivalent of Docker Compose. Existing tools include Cont
 
 Constraints of Apple container:
 
-- Every container runs in its own VM. `host`, `none` and sharing another container's network stack are impossible (#673)
+- Every container runs in its own VM, so it can't share the Mac's network stack or another container's. `--network host` and `--network container:<name>` fail
+- `--network none` gives a container only the loopback interface. `-p` is accepted with it, but nothing listens on the Mac
+- There is no Docker Engine, and a unix socket bind-mounted from the Mac can't be used inside a container
 - Container names and aliases are unique across all containers, stopped ones included. Aliases are fixed at creation, at most 32 per network
 - Container IDs and network names are at most 63 characters. Network names can't contain uppercase letters
 - The built-in DNS answers only A and AAAA queries, and answers names across networks
 - Networks can't be attached to or detached from a running container
-- The exit code of a stopped container is not kept (#2402)
+- The exit code of a stopped container is not kept
 - One volume can't be mounted into two containers at the same time
 
 ## 2. Goals and scope
@@ -32,12 +35,13 @@ In scope:
 - Reproduce compose networking with Apple container features (the main difference from other tools)
 - A mode for running several git worktrees side by side (opt-in)
 - A Go API so other programs can load and run projects the way the CLI does (`pkg/api` and `pkg/compose`)
+- The part of the Docker Engine API that services mounting `/var/run/docker.sock` need (`tunagi docker-api`, experimental)
 
 Out of scope:
 
-- `network_mode: host`, `none`, `service:` and `container:` (rejected with the reason)
-- A Docker Engine API (socktainer covers that)
-- External volume drivers (nfs, cifs), until #1428 lands
+- `network_mode: host`, `service:` and `container:` (rejected with the reason)
+- A Docker Engine API for clients on the Mac, such as `docker compose` (socktainer covers that)
+- External volume drivers (nfs, cifs), until Apple container has them
 - Restarting containers automatically from a restart policy
 
 ## 3. Assumptions and constraints
@@ -55,6 +59,7 @@ Out of scope:
 - Name resolution: Apple container aliases plus per-network search domains
 - Changes to the user's Mac: gathered in `system setup` and `system teardown`
 - Browser entry point (optional): runs only after `proxy install`, as a launchd user agent
+- Docker API (optional, experimental): `tunagi docker-api` serves one project on a unix socket
 
 ### Packages
 
@@ -79,6 +84,7 @@ The layout follows docker compose: commands under `cmd/compose`, the public type
 | `internal/worktree` | Git worktree detection and naming |
 | `internal/units` | Size formatting |
 | `internal/proxy` | The `*.localhost` proxy |
+| `internal/dockerapi` | The Docker Engine API subset for services that mount docker.sock |
 
 ### How `up` runs
 
@@ -101,7 +107,8 @@ Builds are executed first; then the state is observed and reconciled again, so c
 | a service's `networks:` | one `--network <name>,alias=...` per network |
 | `ipv4_address`, `ipam` other than subnet | error |
 | `network_mode: bridge` or `default` | no `--network`, so the container joins Apple container's `default` network. As with docker's bridge, it is not on the project's networks |
-| `network_mode: host`, `none`, `service:`, `container:` | error with the reason. `internal` networks are suggested for keeping a service offline |
+| `network_mode: none` | `--network none`, with no aliases or search domains. `ports` are dropped with a warning |
+| `network_mode: host`, `service:`, `container:` | error with the reason |
 
 - `down` removes the project's networks
 - A hash of `internal` and the subnets is stored as a label when a network is created. If an existing network of the same name differs from the compose file, `up` fails and asks for `down`
@@ -144,7 +151,7 @@ Builds are executed first; then the state is observed and reconciled again, so c
 - Projects using a shared directory are listed in `<name>.projects`. `down -v` removes its own project and deletes the directory only when no project is left. Volumes with a fixed `name:` share one directory across worktrees and projects
 - Anonymous volumes are never used. tunagi creates named, labeled volumes `<project>_<service>-<n>_<hash>`, one per replica
 - driver_opts: `size` and `journal` go to `--opt`. `type: none, o: bind, device:` becomes a bind mount. nfs, cifs and drivers other than local are errors
-- `container cp` is not used to move content into volumes (#2535)
+- `container cp` is not used to move content into volumes: it reports success, but the file does not arrive (1.7.1)
 
 ### configs and secrets
 
@@ -168,6 +175,17 @@ Builds are executed first; then the state is observed and reconciled again, so c
 - It forwards to a port on 127.0.0.1. The first replica of a service with an HTTP port (`x-tunagi.http_port`, then the first `ports`, then the first `expose`) uses the port published by compose if there is one; otherwise a free port is chosen at creation time and published on `127.0.0.1`, and the target is stored as a label. A tunagi process started by launchd could not reach container IPs, so loopback is used
 - The launchd plist records the `tunagi` found on `PATH`
 - The container list is cached for 2 seconds; a miss refreshes it if the cache is older than 1 second
+
+### Docker API for services that mount docker.sock (experimental)
+
+Some services start containers of their own through `/var/run/docker.sock`; LocalStack's Lambda starts one per function. Apple container has no Docker Engine, so tunagi serves the part of the API such a service needs.
+
+- `tunagi docker-api` serves one project on `<data dir>/projects/<project>/docker.sock`. `up` does not start it
+- A service that mounts docker.sock gets `--ssh` instead of the mount. `up` and `run` point `SSH_AUTH_SOCK` at the project's socket, so Apple container forwards it into the container, and `DOCKER_HOST` is set to the forwarded socket. Such a service does not get the user's ssh agent
+- `internal/dockerapi` turns API calls into `container` CLI calls: ping, version and info; image pull and inspect; container create, list, inspect, start, stop, logs and delete; putting files before the start; network inspect and connect. Any other call gets 501
+- The API sees only its own project. Create refuses networks outside the project, binds, mounts, published ports, and tunagi's and compose's labels
+- `down` removes the containers the API started
+- The API keeps its state in memory, so after a restart it no longer knows its containers
 
 ### Worktree mode
 
@@ -235,7 +253,9 @@ The README carries this list.
 | Put every container on the default network and skip networks | Silently changes the meaning of isolation and `internal` in users' compose files |
 | A CoreDNS container per network (Podman style) | Apple container aliases are enough for naming. If the DNS container stops or changes address, all resolution stops |
 | Build on socktainer (Docker API) | It remaps host and none to default with a warning (ContainerCreateRoute.swift), and puts a Docker API in between |
-| Approximate none with an init image and nftables, and host with Lima-style forwarding | The init image must be rebuilt for every Apple container release. A leaky approximation silently lets offline setups reach the network |
+| Approximate none with an init image and nftables, and host with Lima-style forwarding | The init image must be rebuilt for every Apple container release. A leaky approximation silently lets offline setups reach the network. none now uses `--network none` |
+| Bind-mount the Docker API's socket into the service | A unix socket bind-mounted from the Mac can't be used inside a container; `--ssh` forwarding can |
+| Special-case LocalStack's Lambda | Handling the docker.sock mount covers every service that mounts it |
 | Write names to the host's /etc/hosts | Needs sudo every time an address changes |
 | Use `.internal` itself or `.test` as the parent domain | Conflicts with corporate `.internal` names and with `test` registered as in Apple's docs |
 | Replace `_` with `-` in DNS names | Service names with `_` wouldn't resolve as written, and names differing only by `_` and `-` would collide |
@@ -255,9 +275,15 @@ Risks:
 - A new container release may change name resolution or the JSON output
 - While a container is being recreated, its service name is briefly unavailable
 - GitHub-hosted macOS runners don't support nested virtualization (according to GitHub's docs; not tried), so the compatibility tests run on a local Mac or a self-hosted runner
-- If #1809 or #2529 lands, other approaches become possible
+- If Apple container gains name resolution between containers on custom networks, or a network interface for user-mode network stacks, other approaches become possible
+- The Docker API relies on `--ssh` forwarding, which Apple container documents for ssh agents. A change there breaks it
 
 Open questions:
+
+- `--network none` was run only on 1.7.1, not on the supported floor 1.6.0
+- `up` says nothing when a service mounts docker.sock and no API is running. Decide whether it warns, fails or starts the API
+- `tunagi start` does not point `SSH_AUTH_SOCK` at the project's socket. What the service then reaches was not checked
+- Whether the Docker API should keep its state on disk
 
 - `api.Settings` comes only from `Service.Load`, which fails when the compose file is gone or doesn't pass the checks. A Go caller therefore can't `Down` such a project, while the CLI can (`down` uses the unchecked loader, and `prune` uses only the machine settings). Decide whether to expose loading machine settings when a caller needs it
 
@@ -267,8 +293,9 @@ Open questions:
 
 ## 8. Verification
 
-- `go test ./...`: loading, checks, naming, golden files of the generated `container` commands, and the engine's recreate decisions. The example in `pkg/compose` is compiled but not run
+- `go test ./...`: loading, checks, naming, golden files of the generated `container` commands, and the engine's recreate decisions. The example in `pkg/compose` is compiled but not run. The Docker API's tests use a stand-in for the `container` CLI
+- The Docker API was checked by hand with LocalStack 4.4.0's Lambda on container 1.7.1 (2026-12-04). No compatibility test covers it
 - `TUNAGI_PARITY=1`: compares `config` for the fixtures with the local docker compose v5.7.0
-- `TUNAGI_COMPAT=1`: on Apple container, checks network isolation and name resolution, ports, bind mounts, builds, volume persistence, healthchecks, shared volumes, configs and secrets
+- `TUNAGI_COMPAT=1`: on Apple container, checks network isolation and name resolution, `network_mode: none`, ports, bind mounts, builds, volume persistence, healthchecks, shared volumes, configs and secrets
 - `golangci-lint run`: the linters and formatters in `.golangci.yaml`, with golangci-lint v2.15.0. A finding is fixed in the code; a `//nolint` names its linter and gives the reason
 - Public CI (GitHub-hosted Linux and macOS runners) runs `go vet` and `go test ./...`, and `golangci-lint run` on Linux. The compatibility tests run on a local Mac
