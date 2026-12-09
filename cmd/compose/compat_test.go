@@ -49,6 +49,7 @@ func TestCompatNetworks(t *testing.T) {
 		{"service on internal and normal networks gets out", "compat1-api-1", "for i in 1 2 3; do wget -q -T5 -O- http://example.com && exit 0; done; exit 1", true},
 		{"internal-only service does not get out", "compat1-db-1", "wget -q -T5 -O- http://1.1.1.1", false},
 		{"default network is separate", "compat1-worker-1", "ping -c1 -W2 api", false},
+		{"network_mode none has only the loopback interface", "compat1-offline-1", `test "$(ip -o addr | grep -vc ' lo ')" = 0`, true},
 		{"projects resolve their own service", "compat1-proxy-1", `test "$(nslookup api | grep -c 'Address: 192')" = 1`, true},
 	}
 	for _, tt := range tests {

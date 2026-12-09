@@ -20,6 +20,10 @@ services:
   worker:
     image: example/worker
     networks: [jobs, shared]
+  offline:
+    image: example/batch
+    network_mode: none
+    ports: ["9000:9000"]
 networks:
   front: {}
   back:

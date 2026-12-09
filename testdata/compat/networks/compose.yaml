@@ -30,6 +30,10 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
+  offline:
+    image: alpine:3.22
+    command: ["sleep", "3600"]
+    network_mode: none
 networks:
   front: {}
   back:

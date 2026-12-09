@@ -22,6 +22,12 @@ func loadYAML(t *testing.T, yaml string) *types.Project {
 	return p
 }
 
+func TestNetworkModeNoneIsAccepted(t *testing.T) {
+	if issues := Validate(loadYAML(t, "services:\n  a:\n    image: x\n    network_mode: none\n")); len(issues) != 0 {
+		t.Fatalf("got %v, want no issues", issues)
+	}
+}
+
 func TestProject(t *testing.T) {
 	tests := []struct {
 		name  string
@@ -30,7 +36,7 @@ func TestProject(t *testing.T) {
 		want  string
 	}{
 		{"host", "services:\n  a:\n    image: x\n    network_mode: host\n", Error, `network_mode "host"`},
-		{"none", "services:\n  a:\n    image: x\n    network_mode: none\n", Error, `network_mode "none"`},
+		{"none with ports", "services:\n  a:\n    image: x\n    network_mode: none\n    ports: [\"8080:80\"]\n", Warning, "not published"},
 		{"service", "services:\n  a:\n    image: x\n  b:\n    image: x\n    network_mode: service:a\n", Error, `network_mode "service:a"`},
 		{"fixed address", "services:\n  a:\n    image: x\n    networks:\n      n:\n        ipv4_address: 10.0.0.5\nnetworks:\n  n: {}\n", Error, "fixed addresses"},
 		{"gateway", "services:\n  a:\n    image: x\n    networks: [n]\nnetworks:\n  n:\n    ipam:\n      config:\n        - subnet: 10.0.0.0/24\n          gateway: 10.0.0.1\n", Error, "only subnet"},
@@ -42,6 +48,7 @@ func TestProject(t *testing.T) {
 		{"healthy without healthcheck", "services:\n  a:\n    image: x\n  b:\n    image: x\n    depends_on:\n      a:\n        condition: service_healthy\n", Error, "no healthcheck"},
 		{"restart", "services:\n  a:\n    image: x\n    restart: always\n", Warning, "restart: always"},
 		{"hostname", "services:\n  a:\n    image: x\n    hostname: h\n", Warning, "DNS alias"},
+		{"hostname with none", "services:\n  a:\n    image: x\n    hostname: h\n    network_mode: none\n", Warning, "hostname is ignored"},
 		{"only internal", "services:\n  a:\n    image: x\n    networks: [n]\nnetworks:\n  n:\n    internal: true\n", Warning, "no DNS"},
 		{"privileged", "services:\n  a:\n    image: x\n    privileged: true\n", Warning, "privileged"},
 	}

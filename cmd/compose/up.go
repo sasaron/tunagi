@@ -104,7 +104,8 @@ func attach(ctx context.Context, e api.Service, p *types.Project, containers []a
 func printUnpublished(cmd *cobra.Command, p *types.Project, domain string, proxyPort int) {
 	for _, name := range slices.Sorted(maps.Keys(p.Services)) {
 		svc := p.Services[name]
-		if len(svc.Ports) == 0 {
+		// A service with network_mode none has no address to point to.
+		if len(svc.Ports) == 0 || svc.NetworkMode == "none" {
 			continue
 		}
 		var targets []string
