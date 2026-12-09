@@ -109,7 +109,7 @@ Apple container runs each container in its own VM, which rules out some features
 
 Rejected with an error:
 
-- `network_mode: host`, `none`, `service:` and `container:`. Use a network with `internal: true` to keep a service offline
+- `network_mode: host`, `service:` and `container:`. `network_mode: none` works
 - Fixed addresses (`ipv4_address`) and `ipam` settings other than `subnet`
 - Network and volume drivers other than the defaults, and nfs or cifs volumes
 - An external volume mounted by more than one container

@@ -18,9 +18,9 @@ func (c *checker) service(where string, s types.ServiceConfig) {
 
 func (c *checker) networkMode(where, mode string) {
 	switch {
-	case mode == "", mode == "bridge", mode == "default":
-	case mode == "host", mode == "none":
-		c.add(Error, where, "network_mode %q is not possible: each container runs in its own VM; use a network with internal: true to keep a service off the internet", mode)
+	case mode == "", mode == "bridge", mode == "default", mode == "none":
+	case mode == "host":
+		c.add(Error, where, "network_mode %q is not possible: each container runs in its own VM", mode)
 	case strings.HasPrefix(mode, "service:"), strings.HasPrefix(mode, "container:"):
 		c.add(Error, where, "network_mode %q is not possible: containers can't share a network stack", mode)
 	default:
@@ -57,6 +57,9 @@ func (c *checker) serviceVolumes(where string, s types.ServiceConfig) {
 }
 
 func (c *checker) servicePorts(where string, s types.ServiceConfig) {
+	if s.NetworkMode == "none" && len(s.Ports) > 0 {
+		c.add(Warning, where, "ports are not published with network_mode none; the container has only the loopback interface")
+	}
 	for _, p := range s.Ports {
 		if p.Published == "" {
 			c.add(Error, where, "port %d: a host port is required; Apple container can't pick one", p.Target)
@@ -73,7 +76,11 @@ func (c *checker) ignoredSettings(where string, s types.ServiceConfig) {
 	if s.Deploy != nil && s.Deploy.RestartPolicy != nil {
 		c.add(Warning, where, "deploy.restart_policy is ignored; containers are not restarted")
 	}
-	if s.Hostname != "" {
+	switch {
+	case s.Hostname == "":
+	case s.NetworkMode == "none":
+		c.add(Warning, where, "hostname is ignored; the hostname inside the container does not change")
+	default:
 		c.add(Warning, where, "hostname is only added as a DNS alias; the hostname inside the container does not change")
 	}
 	unsupported := map[string]bool{

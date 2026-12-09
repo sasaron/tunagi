@@ -79,8 +79,18 @@ func containerName(p *types.Project, svc types.ServiceConfig, o runOptions) stri
 	return naming.Container(p.Name, svc.Name, o.number)
 }
 
+// noNetwork is compose's network_mode for a container with only the loopback interface.
+// Apple container's --network takes the same word.
+const noNetwork = "none"
+
+func offline(svc types.ServiceConfig) bool {
+	return svc.NetworkMode == noNetwork
+}
+
+// publishedPorts leaves out the ports of an offline service: Apple container accepts
+// -p with --network none, but nothing listens on the Mac.
 func publishedPorts(svc types.ServiceConfig, s api.Settings) []types.ServicePortConfig {
-	if s.NoPublish {
+	if s.NoPublish || offline(svc) {
 		return nil
 	}
 	return svc.Ports
@@ -94,6 +104,9 @@ func containerNames(svc types.ServiceConfig, network string, o runOptions) []str
 }
 
 func networkArgs(p *types.Project, svc types.ServiceConfig, o runOptions, domains map[string]string) (Command, map[string][]string, error) {
+	if offline(svc) {
+		return Command{"--network", noNetwork}, nil, nil
+	}
 	var cmd Command
 	byNetwork := map[string][]string{}
 	for _, key := range networkOrder(p, svc) {
@@ -266,7 +279,7 @@ func entrypoint(svc types.ServiceConfig) (flags Command, args []string) {
 
 func proxyPlan(svc types.ServiceConfig, ports []types.ServicePortConfig, o runOptions) (target, loopbackPort string) {
 	port := httpPort(svc)
-	if port == "" || o.oneoff != "" || o.number != 1 {
+	if port == "" || o.oneoff != "" || o.number != 1 || offline(svc) {
 		return "", ""
 	}
 	for _, pp := range ports {
