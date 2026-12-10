@@ -24,9 +24,12 @@ func TestConfigMatchesDockerCompose(t *testing.T) {
 		}
 	}
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	dirs, err := filepath.Glob("../plan/testdata/*")
+	dirs, err := filepath.Glob("../../internal/compose/testdata/*")
 	if err != nil {
 		t.Fatal(err)
+	}
+	if len(dirs) == 0 {
+		t.Fatal("no fixtures found")
 	}
 	for _, dir := range dirs {
 		t.Run(filepath.Base(dir), func(t *testing.T) {
