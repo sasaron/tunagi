@@ -59,6 +59,7 @@ Out of scope:
 - Name resolution: Apple container aliases plus per-network search domains
 - Changes to the user's Mac: gathered in `system setup` and `system teardown`
 - Browser entry point (optional): runs only after `proxy install`, as a launchd user agent
+- Container plugin (optional): `plugin install` makes tunagi available as `container compose`
 - Docker API (optional, experimental): `tunagi docker-api` serves one project on a unix socket
 
 ### Packages
@@ -84,6 +85,7 @@ The layout follows docker compose: commands under `cmd/compose`, the public type
 | `internal/worktree` | Git worktree detection and naming |
 | `internal/units` | Size formatting |
 | `internal/proxy` | The `*.localhost` proxy |
+| `internal/plugin` | Installing tunagi as a CLI plugin of Apple container, and the command name to show when it runs as one |
 | `internal/dockerapi` | The Docker Engine API subset for services that mount docker.sock |
 
 ### How `up` runs
@@ -165,6 +167,16 @@ Builds are executed first; then the state is observed and reconciled again, so c
 - `tunagi system teardown`: removes the proxy's launchd agent and runs `container system dns delete <parent>`
 - `tunagi doctor`: shows the `container` version and whether the DNS domain is registered
 - Distributed with `go install`
+
+### Container plugin (optional)
+
+Apple container runs an unknown subcommand `<name>` as a CLI plugin. It looks for a directory `<name>` that holds a `config.toml` and the executable `bin/<name>`, first in `<install root>/libexec/container-plugins` and then in the directories of its own plugins, and execs the executable with the arguments that follow `<name>` (`DefaultCommand.swift` and `PluginLoader.swift` at the 1.7.1 tag, a15b460; the plugin directory and config file names are the same at 1.6.0). The install root is the one the running system service reports in `container system status --format json` as `paths.installRoot`, and container resolves symbolic links in the plugin directory's path.
+
+- `tunagi plugin install` writes `config.toml` and a link `bin/compose` to the tunagi executable (the one on PATH, as for the proxy) under `<data dir>/container-plugin/compose`, and links that directory as `compose` into the plugin directory. It creates the plugin directory if it is missing, and refuses to replace a `compose` entry that it did not make
+- `tunagi plugin uninstall` removes the link only if it points to tunagi's directory, then the directory
+- `config.toml` holds only `abstract` and `author`. Without `servicesConfig`, container treats the plugin as a CLI plugin
+- Run as a plugin, the executable sees `argv[0]` as `<plugin dir>/compose/bin/compose`. tunagi then shows `container compose` instead of `tunagi` in help and usage, through cobra's display name annotation
+- Checked on container 1.7.1 on 2026-12-10, with the system started from `/opt/homebrew/bin/container`: the install root was `/opt/homebrew/`, a linked plugin directory was found, `container --help` listed it, and `container compose config` and `ps` ran tunagi
 
 ### Browser entry point (optional)
 
@@ -292,6 +304,8 @@ Open questions:
 - Whether the Docker API should keep its state on disk
 - The attributes inside list entries (`ports`, `volumes`, `configs`, `secrets`, `networks` of a service) are not covered by the unsupported attribute tables
 - The specification recommends a strict mode that rejects files with unsupported attributes and a loose mode that ignores unknown attributes. Neither exists. Decide whether they are needed
+- The name `compose` would shadow a plugin of the same name that a later container release ships, because container searches the user plugin directory first. Whether Apple plans one was not checked
+- Under `brew services` the plugin directory is inside one Homebrew version (by reading the source; not run). `plugin install` warns, but the plugin is not reinstalled after `brew upgrade`
 
 - `api.Settings` comes only from `Service.Load`, which fails when the compose file is gone or doesn't pass the checks. A Go caller therefore can't `Down` such a project, while the CLI can (`down` uses the unchecked loader, and `prune` uses only the machine settings). Decide whether to expose loading machine settings when a caller needs it
 

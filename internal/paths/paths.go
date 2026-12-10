@@ -57,3 +57,8 @@ func DockerSocket(dataDir, project string) string {
 func DockerStaging(dataDir, project string) string {
 	return filepath.Join(Project(dataDir, project), "docker-staging")
 }
+
+// ContainerPlugin is the plugin directory tunagi links into Apple container's plugin directory.
+func ContainerPlugin(dataDir, name string) string {
+	return filepath.Join(dataDir, "container-plugin", name)
+}

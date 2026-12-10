@@ -171,6 +171,23 @@ func (c Client) Version(ctx context.Context) (string, error) {
 	return "", errors.New("container system version did not report the CLI version")
 }
 
+// InstallRoot returns the install root of the running container system service, where container
+// looks for plugins.
+func (c Client) InstallRoot(ctx context.Context) (string, error) {
+	var raw struct {
+		Paths struct {
+			InstallRoot string `json:"installRoot"`
+		} `json:"paths"`
+	}
+	if err := c.list(ctx, &raw, "container", "system", "status", "--format", "json"); err != nil {
+		return "", err
+	}
+	if raw.Paths.InstallRoot == "" {
+		return "", errors.New("container system status did not report the install root; start the system with `container system start`")
+	}
+	return raw.Paths.InstallRoot, nil
+}
+
 func parseVersion(version string) ([3]int, bool) {
 	var v [3]int
 	for i, part := range strings.SplitN(version, ".", 3) {

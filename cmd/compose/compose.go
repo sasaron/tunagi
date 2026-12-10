@@ -14,6 +14,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/sasaron/tunagi/internal/container"
+	"github.com/sasaron/tunagi/internal/plugin"
 	"github.com/sasaron/tunagi/pkg/api"
 	composeapi "github.com/sasaron/tunagi/pkg/compose"
 )
@@ -32,6 +33,7 @@ func New() *cobra.Command {
 	g := &globalFlags{}
 	root := &cobra.Command{
 		Use:              "tunagi",
+		Annotations:      map[string]string{cobra.CommandDisplayNameAnnotation: plugin.CommandName(os.Args[0])},
 		Short:            "Run compose files on Apple container",
 		SilenceUsage:     true,
 		SilenceErrors:    true,
@@ -46,7 +48,7 @@ func New() *cobra.Command {
 	f.StringVar(&g.auxFile, "tunagi-file", "", "tunagi override file to add when --file is given")
 	f.BoolVar(&g.worktree, "worktree", false, "give each git worktree its own project and don't publish ports outside the main worktree")
 
-	root.AddCommand(configCommand(g), upCommand(g), downCommand(g), psCommand(g), logsCommand(g), runCommand(g), systemCommand(), doctorCommand(), proxyCommand(), lsCommand(), pruneCommand(), dockerAPICommand(g),
+	root.AddCommand(configCommand(g), upCommand(g), downCommand(g), psCommand(g), logsCommand(g), runCommand(g), systemCommand(), doctorCommand(), proxyCommand(), pluginCommand(), lsCommand(), pruneCommand(), dockerAPICommand(g),
 		execCommand(g), stopCommand(g), startCommand(g), restartCommand(g), pullCommand(g))
 	return root
 }

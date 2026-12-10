@@ -29,6 +29,19 @@ tunagi doctor
 
 `tunagi system teardown` undoes it.
 
+### As a container plugin
+
+To run tunagi as `container compose`, install it as a CLI plugin of Apple container while the container system is running:
+
+```sh
+tunagi plugin install
+container compose up -d
+```
+
+This links a plugin directory kept in tunagi's data directory into `<install root>/libexec/container-plugins/compose`, where the install root is the one `container system status` reports. `tunagi plugin uninstall` removes the link and the directory.
+
+If the container system was started from a versioned Homebrew path, as `brew services` does, the plugin directory belongs to that version and `brew upgrade` removes the plugin. `plugin install` warns about this. Start the system with `container system start` from the `container` on your PATH, and run `plugin install` again.
+
 ## Usage
 
 The commands and flags follow docker compose:
