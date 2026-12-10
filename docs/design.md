@@ -242,6 +242,12 @@ docker compose does not read `compose.tunagi.yaml`, so the helper file doesn't c
 - The service does not check the `container` version or the DNS domain. The CLI checks them before `up` and `run`, and `tunagi doctor` reports them. Doing it in every call would run `container system version` and `container system dns list` each time
 - The module is at v0. v0.1.0 had no `pkg/` (only `cmd/compose` was importable). The API may change in a minor release; the package documentation says so
 
+### Unsupported attributes
+
+The compose specification makes every attribute optional and asks an implementation to warn about the ones it does not support (`01-status.md` in compose-spec/compose-spec at 6b3a2a9, checked 2026-12-10). `internal/validator` keeps one table per object (service, network, volume, config and secret) of the attributes tunagi reads, written as paths of yaml keys such as `deploy.resources.limits.cpus`. It walks the loaded object with reflection and warns about every attribute that has a value and is not in the table. The table lists what is read rather than what is not, so an attribute that a newer compose-go adds is warned about until it is classified. A test checks that every path in the tables names an attribute of the compose-go types.
+
+The walk looks into a struct only when the table lists some of its children, and takes lists and maps as a whole. The attributes inside a list entry, such as one entry of `ports`, `volumes` or `configs`, are therefore not covered by the tables; the existing checks cover some of them. Attributes that need a specific message, such as `restart`, `hostname` and `network_mode`, keep their own checks and are listed in the table.
+
 ### Differences from docker compose
 
 The README carries this list.
@@ -284,6 +290,8 @@ Open questions:
 - `up` says nothing when a service mounts docker.sock and no API is running. Decide whether it warns, fails or starts the API
 - `tunagi start` does not point `SSH_AUTH_SOCK` at the project's socket. What the service then reaches was not checked
 - Whether the Docker API should keep its state on disk
+- The attributes inside list entries (`ports`, `volumes`, `configs`, `secrets`, `networks` of a service) are not covered by the unsupported attribute tables
+- The specification recommends a strict mode that rejects files with unsupported attributes and a loose mode that ignores unknown attributes. Neither exists. Decide whether they are needed
 
 - `api.Settings` comes only from `Service.Load`, which fails when the compose file is gone or doesn't pass the checks. A Go caller therefore can't `Down` such a project, while the CLI can (`down` uses the unchecked loader, and `prune` uses only the machine settings). Decide whether to expose loading machine settings when a caller needs it
 

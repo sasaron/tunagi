@@ -83,23 +83,8 @@ func (c *checker) ignoredSettings(where string, s types.ServiceConfig) {
 	default:
 		c.add(Warning, where, "hostname is only added as a DNS alias; the hostname inside the container does not change")
 	}
-	unsupported := map[string]bool{
-		"pid":           s.Pid != "",
-		"ipc":           s.Ipc != "",
-		"devices":       len(s.Devices) > 0,
-		"privileged":    s.Privileged,
-		"userns_mode":   s.UserNSMode != "",
-		"cgroup":        s.Cgroup != "",
-		"cgroup_parent": s.CgroupParent != "",
-		"runtime":       s.Runtime != "",
-		"isolation":     s.Isolation != "",
-		"sysctls":       len(s.Sysctls) > 0,
-		"security_opt":  len(s.SecurityOpt) > 0,
-	}
-	for _, key := range slices.Sorted(maps.Keys(unsupported)) {
-		if unsupported[key] {
-			c.add(Warning, where, "%s is not supported and is ignored", key)
-		}
+	if s.Provider != nil {
+		c.add(Error, where, "provider services are not supported")
 	}
 }
 

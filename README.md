@@ -118,6 +118,7 @@ Rejected with an error:
 
 Behaves differently:
 
+- Attributes tunagi does not read, such as `stop_signal`, `logging`, `volumes_from`, `privileged` or `deploy.resources.reservations`, are ignored with a warning
 - `restart` policies are ignored
 - `hostname:` does not change the hostname inside the container; it becomes a name other containers can resolve
 - The service name of a scaled service points to the first replica only
