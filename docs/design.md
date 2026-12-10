@@ -317,7 +317,7 @@ Open questions:
 
 - `go test ./...`: loading, checks, naming, golden files of the generated `container` commands, and the engine's recreate decisions. The example in `pkg/compose` is compiled but not run. The Docker API's tests use a stand-in for the `container` CLI
 - The Docker API was checked by hand with LocalStack 4.4.0's Lambda on container 1.7.1 (2026-12-04). No compatibility test covers it
-- `TUNAGI_PARITY=1`: compares `config` for the fixtures with the local docker compose v5.7.0
+- Loading is compared with docker compose by hand, when compose-go or docker compose is updated: `config --format json` of both for each fixture in `internal/compose/testdata`, compared as JSON. For `helperfile`, docker compose also gets `-f compose.yaml -f compose.tunagi.yaml`, `TUNAGI_DOMAIN=shop.tunagi.internal` and `TUNAGI_PUBLIC_HOST=shop.localhost:8080`. All five matched docker compose v5.8.1 (2026-12-10). This was an opt-in test until then; from 433e9ea it looked in a directory that does not exist and compared nothing, unnoticed
 - `TUNAGI_COMPAT=1`: on Apple container, checks network isolation and name resolution, `network_mode: none`, ports, bind mounts, builds, volume persistence, healthchecks, shared volumes, configs and secrets
 - `golangci-lint run`: the linters and formatters in `.golangci.yaml`, with golangci-lint v2.15.0. A finding is fixed in the code; a `//nolint` names its linter and gives the reason
 - Public CI (GitHub-hosted Linux and macOS runners) runs `go vet` and `go test ./...`, and `golangci-lint run` on Linux. The compatibility tests run on a local Mac
