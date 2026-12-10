@@ -30,7 +30,7 @@ func TestCompatNetworks(t *testing.T) {
 	if os.Getenv("TUNAGI_COMPAT") == "" {
 		t.Skip("set TUNAGI_COMPAT=1 to run against Apple container")
 	}
-	dir := "../../testdata/compat/networks"
+	dir := "testdata/compat/networks"
 	for _, project := range []string{"compat1", "compat2"} {
 		tunagi(t, "--project-directory", dir, "-p", project, "up", "-d")
 		t.Cleanup(func() { tunagi(t, "--project-directory", dir, "-p", project, "down", "-v") })
@@ -81,7 +81,7 @@ func TestCompatLifecycle(t *testing.T) {
 	if os.Getenv("TUNAGI_COMPAT") == "" {
 		t.Skip("set TUNAGI_COMPAT=1 to run against Apple container")
 	}
-	dir := "../../testdata/compat/lifecycle"
+	dir := "testdata/compat/lifecycle"
 	tunagi(t, "--project-directory", dir, "up", "-d")
 	t.Cleanup(func() { tunagi(t, "--project-directory", dir, "down", "-v") })
 
@@ -102,7 +102,7 @@ func TestCompatHealth(t *testing.T) {
 	if os.Getenv("TUNAGI_COMPAT") == "" {
 		t.Skip("set TUNAGI_COMPAT=1 to run against Apple container")
 	}
-	dir := "../../testdata/compat/health"
+	dir := "testdata/compat/health"
 	out := tunagi(t, "--project-directory", dir, "up", "-d")
 	t.Cleanup(func() { tunagi(t, "--project-directory", dir, "down", "-v") })
 	if !bytes.Contains([]byte(out), []byte("Container health-db-1 Healthy")) {
@@ -121,7 +121,7 @@ func TestCompatVolumes(t *testing.T) {
 	}
 	t.Setenv("TUNAGI_TEST_TOKEN", "s3cr3t")
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
-	dir := "../../testdata/compat/volumes"
+	dir := "testdata/compat/volumes"
 	tunagi(t, "--project-directory", dir, "up", "-d")
 	t.Cleanup(func() { tunagi(t, "--project-directory", dir, "down", "-v") })
 
